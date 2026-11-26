@@ -1,0 +1,131 @@
+# Local AI stack for an RTX 3060 12GB + Tesla V100-SXM2-16GB
+
+Launchers, llama.cpp backend pins and patch sets, an OpenCode profile sync tool, and a graphical launcher for running local GGUF models on a mixed Volta + Ampere desktop.
+
+This repository does **not** vendor a full llama.cpp fork. Backends are pinned upstream (or third-party) commits plus, where needed, a small patch under `patches/`.
+
+If you are an AI coding agent, start with [AGENTS.md](AGENTS.md). The machine-readable source of truth is [catalog.json](catalog.json).
+
+## Hardware
+
+These configs were tuned on the following machine. Other hardware may need different tensor splits, context lengths, or expert offload.
+
+| Part | Details |
+|---|---|
+| Board | Gigabyte Z790 AORUS ELITE X AX |
+| CPU | Intel Core i7-12700KF (8P+4E, 20 threads, no iGPU) |
+| System RAM | 128 GB DDR5 (about 125.6 GiB usable) |
+| CUDA0 | NVIDIA GeForce RTX 3060 12 GB |
+| CUDA1 | NVIDIA Tesla V100-SXM2-16GB |
+| Device order | `CUDA_DEVICE_ORDER=PCI_BUS_ID` (required so `-ts` is not inverted) |
+| Driver | Proprietary NVIDIA driver for Volta, for example `nvidia-driver-580`. The open kernel module does not support the V100. |
+| OS / CUDA (tested) | Ubuntu 24.04 LTS, CUDA toolkit 12.0, driver 580.x |
+
+A V100 SXM2 module also needs an SXM2-to-PCIe adapter (or an SXM-capable chassis) and forced airflow. The card is passively cooled. `-sm row` fails on this mixed Volta + Ampere pair; configs use `-sm layer`.
+
+## Quickstart
+
+```bash
+git clone <this-repo> local-ai-v100-3060-stack
+cd local-ai-v100-3060-stack
+cp .local-paths.example.json .local-paths.json
+# Edit .local-paths.json so each backend and model key points at your files.
+
+./scripts/check-prereqs.sh
+./scripts/build-backend.sh v100mmq          # or use an existing llama-server path
+python3 scripts/launch-config.py --list
+python3 scripts/launch-config.py --config bolt-fast-128k --dry-run
+python3 launcher_gui.py
+```
+
+Do not commit `.local-paths.json`. It is gitignored and is the only place that should contain your absolute paths.
+
+## What's in the catalog
+
+Interactive configs keep model thinking **on** and use a 65536 OpenCode output cap unless a model's context is smaller than that role needs. Batch configs are for labelling / high concurrency and may turn thinking off; use the matching interactive id for chat.
+
+| Config id | Port | Context | Default backend |
+|---|---|---|---|
+| `bolt-fast-128k` | 5010 | 128k | `v100mmq` |
+| `bolt-fast-np4` | 5010 | 16k, 4 slots | `v100mmq` |
+| `qwen27b-q6-128k` | 5009 | 128k | `v100mmq` |
+| `qwen27b-q4` | 5006 | 32k | `llama-baseline` |
+| `qwen27b-q3` | 5004 | 49k | `llama-baseline` |
+| `qwen27b-q4-np4` | 5016 | 128k, 4 slots | `v100mmq` |
+| `inkling2-mini-q4` | 5013 | 28k + mmproj | `inkling2-colocate` |
+| `inkling2-mini-q4-long` | 5014 | 128k | `inkling2-colocate` |
+| `inkling2-mini-uncensored-long` | 5015 | 128k | `inkling2-colocate` |
+| `flash-next-128k` | 5012 | 128k + mmproj | `v100mmq` |
+| `flash-next-256k` | 5005 | 256k + mmproj | `v100mmq` |
+| `nemotron-super-128k-vision` | 5003 | 128k + mmproj | `llama-baseline` |
+| `nemotron-super-256k-text` | 5003 | 256k text | `llama-baseline` |
+| `qwen36-interactive` | 5021 | 128k, 2 slots | `v100mmq` |
+| `qwen36-np4` / `np6` / `np8` | 5021 | batch | `v100mmq` |
+| `gemma4-interactive` / `gemma4-np4` | 5020 | 32k | `v100mmq` |
+| `kolibri-interactive` / `kolibri-np4` | 5022 | 32k | `kolibri` |
+| `bonsai-ptq1` | 5030 | 8k | `prismml` |
+| `arete-q3` | 5007 | 49k | `llama-baseline` |
+
+Only one server should run at a time on this two-GPU machine. Several configs share a port (Bolt 128k vs np4, Qwen 3.6 variants, Gemma, Kolibri, Nemotron Super vision vs text).
+
+The recommended general CUDA build is **`v100mmq`**: `ggml-org/llama.cpp` at `af5c58347`, which includes [PR #32504](https://github.com/ggml-org/llama.cpp/pull/32504) (V100 MoE MMQ). Build it with `-DCMAKE_CUDA_ARCHITECTURES=70-real;86-real`. On this hardware, Bolt prompt speed improved about 35–39% versus an older 70;75;86 build, with generation unchanged. Keep `q8_0` KV; f16 KV can run out of memory on the V100 at 32k with Bolt.
+
+## Backends without full forks
+
+See [patches/README.md](patches/README.md) and the `backends` object in `catalog.json`.
+
+| Backend | Source | Commit | Local patches |
+|---|---|---|---|
+| `v100mmq` | ggml-org/llama.cpp | `af5c58347` | none (includes PR #32504) |
+| `kolibri` | ggml-org/llama.cpp | `af5c58347` + `patches/kolibri-pr32891-af5c58347.patch` | Kolibri-1.1 / PR #32891, `GGML_OP_COUNT=102` |
+| `inkling2-colocate` | ggml-org/llama.cpp | `e6d624b` + colocate patch | loop-pass device placement |
+| `inkling-unsloth` | ggml-org/llama.cpp | `c66103334` + Unsloth loader patch | Unsloth inkling2_loop metadata |
+| `prismml` | PrismML-Eng/llama.cpp | tag `prism-b12178-03ec600` | none |
+| `sensenova` | OpenSenseNova/llama.cpp | `24ea7bb78` | none |
+| `llama-baseline` | ggml-org/llama.cpp | `7d7f028` (b12211) | none |
+
+`scripts/build-backend.sh <id>` clones the pin into `builds/<id>/` (gitignored), applies any listed patch, and compiles with the catalog CMake flags. It does not modify any llama.cpp tree outside this repository. Pass `--dry-run` to print the plan.
+
+## OpenCode profile sync
+
+```bash
+python3 scripts/sync-opencode.py --dry-run --prune-stale
+# Review the plan, then:
+python3 scripts/sync-opencode.py --apply --prune-stale
+```
+
+The tool upserts `llamacpp-*` providers from catalog entries that set `include_in_opencode`. It preserves your existing `apiKey`, the `model` / `small_model` defaults, non-llama.cpp providers, and plugins (for example SearxNG). `--prune-stale` removes leftover llama.cpp providers that are not in the catalog (for example an old port-5008 Bolt entry). A timestamped backup is written under `backups_dir` from `.local-paths.json` (default `~/backups`) before any write.
+
+The file [opencode/opencode.jsonc.example](opencode/opencode.jsonc.example) is a scrubbed public example that uses the dummy key `local-not-needed`. Never commit a live OpenCode config.
+
+## Graphical launcher
+
+```bash
+python3 launcher_gui.py
+```
+
+The GUI uses the tkinter library that ships with Python — no extra pip packages. You can:
+
+- filter configurations by Interactive / Batch
+- pick any compatible llama.cpp backend and see whether its binary exists
+- preview the exact command, port, and context
+- watch a live `nvidia-smi` readout and any running `llama-server` PID/port
+- launch or stop a server
+- dry-run OpenCode profile sync and apply it after confirmation
+- build a missing backend into `builds/`
+
+A desktop entry template is in [desktop/local-ai-launcher.desktop.example](desktop/local-ai-launcher.desktop.example).
+
+## Related single-model repos
+
+Focused, standalone write-ups (launch script + OpenCode snippet) also exist:
+
+- [nemotron-bolt-v100-3060-opencode](https://github.com/calebtt/nemotron-bolt-v100-3060-opencode) — Bolt 24GB all-GPU
+- `nemotron-super-120b-llamacpp-longctx` — Nemotron Super 120B long context
+- `qwen3.8-flash-next-llamacpp-256k` — Flash-Next 128k / 256k
+
+This monorepo is the place that keeps backends, the full catalog, and the GUI in sync.
+
+## License
+
+MIT. The models you point `.local-paths.json` at have their own licenses (NVIDIA OpenMDW, Qwen, Gemma, and others). This repository only covers scripts, patch sets, and documentation.

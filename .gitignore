@@ -1,0 +1,12 @@
+.local-paths.json
+logs/
+builds/
+models/
+*.log
+*.pid
+*.gguf
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+.DS_Store

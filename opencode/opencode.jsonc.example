@@ -1,0 +1,283 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "llamacpp-bolt-fast": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Nemotron Bolt 24GB fast (llama)",
+      "options": {
+        "baseURL": "http://127.0.0.1:5010/v1",
+        "apiKey": "local-not-needed"
+      },
+      "models": {
+        "bolt-fast": {
+          "name": "Nemotron Bolt 24GB fast (llama)",
+          "tool_call": true,
+          "limit": {
+            "context": 131072,
+            "output": 65536
+          }
+        }
+      }
+    },
+    "llamacpp-qwen27b-q6": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "llama.cpp Qwen 27B Q6 128k",
+      "options": {
+        "baseURL": "http://127.0.0.1:5009/v1",
+        "apiKey": "local-not-needed"
+      },
+      "models": {
+        "qwen27b-q6-128k": {
+          "name": "Qwen 27B Q6 128k (llama)",
+          "tool_call": true,
+          "limit": {
+            "context": 131072,
+            "output": 65536
+          }
+        }
+      }
+    },
+    "llamacpp-qwen27b-regular": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "llama.cpp Qwen 27B Q4",
+      "options": {
+        "baseURL": "http://127.0.0.1:5006/v1",
+        "apiKey": "local-not-needed"
+      },
+      "models": {
+        "qwen27b-regular-q4": {
+          "name": "Qwen 27B Q4 (llama)",
+          "tool_call": true,
+          "limit": {
+            "context": 32768,
+            "output": 65536
+          }
+        }
+      }
+    },
+    "llamacpp-qwen27b": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "llama.cpp Qwen 27B Q3",
+      "options": {
+        "baseURL": "http://127.0.0.1:5004/v1",
+        "apiKey": "local-not-needed"
+      },
+      "models": {
+        "qwen27b-q3": {
+          "name": "Qwen 27B Q3 (llama)",
+          "tool_call": true,
+          "limit": {
+            "context": 49152,
+            "output": 65536
+          }
+        }
+      }
+    },
+    "llamacpp-inkling2-mini-q4": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "llama.cpp Inkling 2 Mini Q4",
+      "options": {
+        "baseURL": "http://127.0.0.1:5013/v1",
+        "apiKey": "local-not-needed"
+      },
+      "models": {
+        "inkling2-mini-q4": {
+          "name": "Inkling 2 Mini Q4 (llama)",
+          "tool_call": true,
+          "limit": {
+            "context": 28672,
+            "output": 65536
+          }
+        }
+      }
+    },
+    "llamacpp-inkling2-mini-q4-long": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "llama.cpp Inkling 2 Mini Q4 long",
+      "options": {
+        "baseURL": "http://127.0.0.1:5014/v1",
+        "apiKey": "local-not-needed"
+      },
+      "models": {
+        "inkling2-mini-q4-long": {
+          "name": "Inkling 2 Mini Q4 long (llama)",
+          "tool_call": true,
+          "limit": {
+            "context": 131072,
+            "output": 65536
+          }
+        }
+      }
+    },
+    "llamacpp-inkling2-mini-uncensored-long": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "llama.cpp Inkling 2 Mini Uncensored long",
+      "options": {
+        "baseURL": "http://127.0.0.1:5015/v1",
+        "apiKey": "local-not-needed"
+      },
+      "models": {
+        "inkling2-mini-uncensored-long": {
+          "name": "Inkling 2 Mini Uncensored long (llama)",
+          "tool_call": true,
+          "limit": {
+            "context": 131072,
+            "output": 65536
+          }
+        }
+      }
+    },
+    "llamacpp-flash-next-128k": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "llama.cpp Flash-Next 128k",
+      "options": {
+        "baseURL": "http://127.0.0.1:5012/v1",
+        "apiKey": "local-not-needed"
+      },
+      "models": {
+        "flash-next-q3-128k": {
+          "name": "Flash-Next Q3 128k (llama)",
+          "tool_call": true,
+          "limit": {
+            "context": 131072,
+            "output": 65536
+          }
+        }
+      }
+    },
+    "llamacpp-flash-next": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "llama.cpp Flash-Next",
+      "options": {
+        "baseURL": "http://127.0.0.1:5005/v1",
+        "apiKey": "local-not-needed"
+      },
+      "models": {
+        "flash-next-q3": {
+          "name": "Flash-Next Q3 (llama)",
+          "tool_call": true,
+          "limit": {
+            "context": 262144,
+            "output": 65536
+          }
+        }
+      }
+    },
+    "llamacpp-nemotron": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "llama.cpp Nemotron",
+      "options": {
+        "baseURL": "http://127.0.0.1:5003/v1",
+        "apiKey": "local-not-needed"
+      },
+      "models": {
+        "nemotron-heretic": {
+          "name": "Nemotron (llama)",
+          "tool_call": true,
+          "limit": {
+            "context": 131072,
+            "output": 65536
+          }
+        },
+        "nemotron-text": {
+          "name": "Nemotron text (llama)",
+          "tool_call": true,
+          "limit": {
+            "context": 262144,
+            "output": 65536
+          }
+        }
+      }
+    },
+    "llamacpp-qwen36": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "llama.cpp Qwen 3.6 35B-A3B",
+      "options": {
+        "baseURL": "http://127.0.0.1:5021/v1",
+        "apiKey": "local-not-needed"
+      },
+      "models": {
+        "qwen36": {
+          "name": "Qwen 3.6 35B-A3B (llama)",
+          "tool_call": true,
+          "limit": {
+            "context": 131072,
+            "output": 65536
+          }
+        }
+      }
+    },
+    "llamacpp-gemma4": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "llama.cpp Gemma 4 26B-A4B",
+      "options": {
+        "baseURL": "http://127.0.0.1:5020/v1",
+        "apiKey": "local-not-needed"
+      },
+      "models": {
+        "gemma4": {
+          "name": "Gemma 4 26B-A4B (llama)",
+          "tool_call": true,
+          "limit": {
+            "context": 32768,
+            "output": 65536
+          }
+        }
+      }
+    },
+    "llamacpp-kolibri": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "llama.cpp Kolibri 1.1",
+      "options": {
+        "baseURL": "http://127.0.0.1:5022/v1",
+        "apiKey": "local-not-needed"
+      },
+      "models": {
+        "kolibri": {
+          "name": "Kolibri 1.1 (llama)",
+          "tool_call": true,
+          "limit": {
+            "context": 32768,
+            "output": 65536
+          }
+        }
+      }
+    },
+    "llamacpp-bonsai": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "llama.cpp Ternary Bonsai 2.5 27B",
+      "options": {
+        "baseURL": "http://127.0.0.1:5030/v1",
+        "apiKey": "local-not-needed"
+      },
+      "models": {
+        "bonsai": {
+          "name": "Ternary Bonsai 2.5 27B (llama)",
+          "tool_call": true,
+          "limit": {
+            "context": 8192,
+            "output": 65536
+          }
+        }
+      }
+    },
+    "llamacpp-arete": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "llama.cpp Arete 27B Q3",
+      "options": {
+        "baseURL": "http://127.0.0.1:5007/v1",
+        "apiKey": "local-not-needed"
+      },
+      "models": {
+        "arete-q3": {
+          "name": "Arete 27B Q3 (llama)",
+          "tool_call": true,
+          "limit": {
+            "context": 49152,
+            "output": 65536
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,106 @@
+# llama.cpp patch set: load Unsloth Inkling-2-Mini GGUFs as inkling2_loop.
+# Apply onto ggml-org/llama.cpp at c6610333490e1d28d2700982064b76baf2bcb08c
+# Unsloth GGUFs currently set general.architecture=inkling2 while also storing
+# inkling2.num_loops / inkling2.loop.core_* and only 24 physical layer tensors.
+# The non-loop inkling2 loader then looks for blk.24+ and fails. This patch
+# promotes those files to inkling2_loop and accepts the Unsloth key names.
+diff --git a/src/llama-model-loader.cpp b/src/llama-model-loader.cpp
+index 808fb44d8..86c32fff6 100644
+--- a/src/llama-model-loader.cpp
++++ b/src/llama-model-loader.cpp
+@@ -19,6 +19,24 @@ static const size_t kiB = 1024;
+ static const size_t MiB = 1024*kiB;
+ static const size_t GiB = 1024*MiB;
+ 
++
++// Unsloth Inkling-2-Mini GGUFs currently set general.architecture=inkling2
++// while also storing inkling2.num_loops / loop.core_* and only 24 physical
++// layer tensors (blk.0..23). The non-loop inkling2 loader then looks for
++// blk.24+ and fails. Promote to inkling2_loop so shared loop slots load.
++// This is a local workaround in ~/llama.cpp-inkling only; see inkling-bench/RESULTS.md.
++static void llama_maybe_promote_inkling2_loop(gguf_context * metadata, std::string & arch_name) {
++    if (arch_name != "inkling2" || metadata == nullptr) {
++        return;
++    }
++    if (gguf_find_key(metadata, "inkling2.num_loops") >= 0 ||
++        gguf_find_key(metadata, "inkling2.loop.core_start") >= 0) {
++        LLAMA_LOG_WARN("%s: general.architecture is 'inkling2' but loop metadata is present; treating as inkling2_loop\n", __func__);
++        arch_name = "inkling2_loop";
++    }
++}
++
++
+ const char * llama_file_version_name(llama_fver version) {
+     switch (version) {
+         case GGUF_FILE_VERSION_V1: return "GGUF V1 (support until nov 2023)";
+@@ -929,6 +947,16 @@ std::string llama_model_loader::get_arch_name() const {
+ }
+ 
+ enum llm_arch llama_model_loader::get_arch() const {
++    // Unsloth Inkling-2-Mini GGUFs set general.architecture=inkling2 and keep
++    // inkling2.* key names, but also store loop metadata and only 24 physical
++    // layer tensors. Use the inkling2_loop class while leaving the KV prefix
++    // as inkling2 so those keys still resolve.
++    if (llm_kv.arch == LLM_ARCH_INKLING2 && metadata &&
++        (gguf_find_key(metadata, "inkling2.num_loops") >= 0 ||
++         gguf_find_key(metadata, "inkling2.loop.core_start") >= 0 ||
++         gguf_find_key(metadata, "inkling2.loop.start") >= 0)) {
++        return LLM_ARCH_INKLING2_LOOP;
++    }
+     return llm_kv.arch;
+ }
+ 
+diff --git a/src/models/inkling2-loop.cpp b/src/models/inkling2-loop.cpp
+index 8366a1191..b71445024 100644
+--- a/src/models/inkling2-loop.cpp
++++ b/src/models/inkling2-loop.cpp
+@@ -7,12 +7,46 @@ int llama_model_inkling2_loop::layer_phys(int il) const {
+ void llama_model_inkling2_loop::load_arch_hparams(llama_model_loader & ml) {
+     llama_model_inkling2::load_arch_hparams(ml);
+ 
+-    ml.get_key(LLM_KV_LOOP_START,     core_start);
+-    ml.get_key(LLM_KV_LOOP_END,       core_end);
+-    ml.get_key(LLM_KV_LOOP_COUNT,     n_passes);
++    bool unsloth_meta = false;
++    if (!(ml.get_key(LLM_KV_LOOP_START, core_start, false) &&
++          ml.get_key(LLM_KV_LOOP_END,   core_end,   false) &&
++          ml.get_key(LLM_KV_LOOP_COUNT, n_passes,   false))) {
++        // Unsloth uses inkling2.loop.core_start / core_end and inkling2.num_loops
++        // instead of the official loop.start / loop.end / loop.count keys.
++        if (ml.get_key(std::string("inkling2.loop.core_start"), core_start, false) &&
++            ml.get_key(std::string("inkling2.loop.core_end"),   core_end,   false) &&
++            ml.get_key(std::string("inkling2.num_loops"),       n_passes,   false)) {
++            unsloth_meta = true;
++            LLAMA_LOG_WARN("%s: using Unsloth Inkling loop key names (loop.core_* / num_loops)\n", __func__);
++        } else {
++            ml.get_key(LLM_KV_LOOP_START, core_start);
++            ml.get_key(LLM_KV_LOOP_END,   core_end);
++            ml.get_key(LLM_KV_LOOP_COUNT, n_passes);
++        }
++    }
+     ml.get_key(LLM_KV_LOOP_GATE_RANK, gate_rank);
+     ml.get_key(LLM_KV_LOOP_VARYING,   varying, false);
+ 
++    if (unsloth_meta) {
++        // Unsloth sets block_count to the expanded slot count (48), not the
++        // 24 physical layers. Infer n_phys and leave n_layer_all as-is.
++        const uint32_t span = core_end - core_start;
++        if (n_passes < 2u || !span || hparams.n_layer_all <= (n_passes - 1) * span) {
++            throw std::runtime_error(format("inkling2_loop: cannot infer physical layer count from Unsloth metadata (block_count=%u passes=%u core=[%u,%u))",
++                    hparams.n_layer_all, n_passes, core_start, core_end));
++        }
++        n_phys = (int) (hparams.n_layer_all - (n_passes - 1) * span);
++        const uint32_t block = hparams.attn_res_block_size;
++        if (!gate_rank || !core_start || core_start >= core_end || core_end > (uint32_t) n_phys ||
++            core_start % block || core_end % block || hparams.n_layer_nextn) {
++            throw std::runtime_error(format("inkling2_loop: invalid Unsloth loop core [%u, %u) with block size %u, %u passes or gate rank %u for %d layers",
++                    core_start, core_end, block, n_passes, gate_rank, n_phys));
++        }
++        LLAMA_LOG_INFO("%s: Unsloth metadata: %d physical layers, %u slots, core [%u, %u) x %u passes\n",
++                __func__, n_phys, hparams.n_layer_all, core_start, core_end, n_passes);
++        return;
++    }
++
+     n_phys = hparams.n_layer();
+     const uint32_t block = hparams.attn_res_block_size;
+     // a fixed loop needs at least 2 passes, a variable loop at least 1

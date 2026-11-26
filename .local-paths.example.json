@@ -1,0 +1,33 @@
+{
+  "_comment": "Copy to .local-paths.json and point each key at your local llama-server binaries and GGUF files. .local-paths.json is gitignored and must never be committed.",
+  "opencode_config": "~/.config/opencode/opencode.jsonc",
+  "backups_dir": "~/backups",
+  "state_dir": "${XDG_STATE_HOME:-~/.local/state}/llamacpp",
+  "backends": {
+    "v100mmq": "./builds/v100mmq/build/bin/llama-server",
+    "kolibri": "./builds/kolibri/build/bin/llama-server",
+    "inkling2-colocate": "./builds/inkling2-colocate/build/bin/llama-server",
+    "inkling-unsloth": "./builds/inkling-unsloth/build/bin/llama-server",
+    "prismml": "./builds/prismml/build/bin/llama-server",
+    "sensenova": "./builds/sensenova/build/bin/llama-server",
+    "llama-baseline": "./builds/llama-baseline/build/bin/llama-server"
+  },
+  "models": {
+    "bolt-24gb": "./models/NVIDIA-Nemotron-3.5-Bolt-74B-A9B-24GB.gguf",
+    "qwen27b-q6": "./models/Qwen3.8-27B-UD-Q6_K.gguf",
+    "qwen27b-q4": "./models/Qwen3.8-27B-UD-Q4_K_XL.gguf",
+    "qwen27b-q3-abliterated": "./models/Huihui-Qwen3.8-27B-abliterated-UD-Q3_K_XL.gguf",
+    "inkling2-mini-q4": "./models/Inkling-2-Mini-UD-Q4_K_XL-llamacpp.gguf",
+    "inkling2-mini-mmproj": "./models/inkling2-mmproj-F16.gguf",
+    "inkling2-mini-uncensored": "./models/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf",
+    "flash-next-q3": "./models/Qwen3.8-Flash-Next-UD-Q3_K_XL-00001-of-00003.gguf",
+    "flash-next-mmproj": "./models/flash-next-mmproj-F16.gguf",
+    "nemotron-super-heretic": "./models/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-heretic-ara.i1-Q4_K_M-00001-of-00002.gguf",
+    "nemotron-super-mmproj": "./models/nemotron-super-mmproj-BF16.gguf",
+    "qwen36-q4": "./models/Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf",
+    "gemma4-q4": "./models/gemma-4-26B_q4_0-it.gguf",
+    "kolibri-iq2": "./models/Kolibri-1.1-IQ2_XS-GSQ-RCO-2.25bpw.gguf",
+    "bonsai-ptq1": "./models/Ternary-Bonsai-2.5-27B-PTQ1_0.gguf",
+    "arete-q3": "./models/NousResearch_Arete-27B-Q3_K_M.gguf"
+  }
+}
