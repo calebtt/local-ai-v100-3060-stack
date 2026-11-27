@@ -216,7 +216,17 @@
         "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
       },
       "thinking": "on",
-      "launch_notes": "Everyday chat and OpenCode agent workhorse on this rig. The 24GB IQ2_XXS file sits fully on the 3060 + V100 (no experts in RAM), so generation stays GPU-bound and snappy. Thinking stays on (default high). This is the profile to pick for planning, coding, and general local use; 128k context is available, but most chats will not fill it.\n\nMeasured on this 3060 + V100 (q8_0 KV, -ts 11,16, all-GPU). llama-bench with the recommended v100mmq build (af5c58347, PR #32504) on 2026-11-23: prompt 748 tok/s and generation 53.7 tok/s at depth 0; 676 / 47.1 tok/s at 32k. Versus the older a91eab6 build, prompt rose about 35-39% and generation was unchanged. An earlier 2026-11-20 a91eab6 table was 545 / 54.3 at depth 0 and 508 / 47.0 at 32k. Keep q8_0 KV: f16 KV ran out of memory on the V100 at 32k.\n\nUse the v100mmq backend. Do not run this at the same time as any other local model; the pair cannot hold two. Same port as the np4 batch profile."
+      "launch_notes": "Everyday chat and OpenCode agent workhorse on this rig. The 24GB IQ2_XXS file sits fully on the 3060 + V100 (no experts in RAM), so generation stays GPU-bound and snappy. Thinking stays on (default high). This is the profile to pick for planning, coding, and general local use; 128k context is available, but most chats will not fill it.\n\nMeasured on this 3060 + V100 (q8_0 KV, -ts 11,16, all-GPU). llama-bench with the recommended v100mmq build (af5c58347, PR #32504) on 2026-11-23: prompt 748 tok/s and generation 53.7 tok/s at depth 0; 676 / 47.1 tok/s at 32k. Versus the older a91eab6 build, prompt rose about 35-39% and generation was unchanged. An earlier 2026-11-20 a91eab6 table was 545 / 54.3 at depth 0 and 508 / 47.0 at 32k. Keep q8_0 KV: f16 KV ran out of memory on the V100 at 32k.\n\nUse the v100mmq backend. Do not run this at the same time as any other local model; the pair cannot hold two. Same port as the np4 batch profile.",
+      "vram_estimate": {
+        "gpus": 2,
+        "vram_budget_gb": 28.0,
+        "vram_budget_single_gb": 16.0,
+        "weights_vram_gb": 20.51,
+        "kv_gb_per_1k_f16": 0.007629,
+        "kv_swa_gb_f16": 0,
+        "overhead_gb": 1.5,
+        "basis": "All-GPU 24GB IQ2_XXS (20.51 GB file, -ncmoe 0). Hybrid Mamba + 8 full-attn layers. llama-bench peak ~22.1 GB at 32k q8_0 KV; 128k adds ~0.5 GB of q8_0 KV. Estimate, with ~1.5 GB compute/CUDA overhead."
+      }
     },
     {
       "id": "bolt-fast-np4",
@@ -281,7 +291,17 @@
       "env": {
         "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
       },
-      "launch_notes": "Bulk labelling / short parallel jobs, not everyday chat. Same 24GB all-GPU Bolt fit and v100mmq backend as the 128k profile, but context is a shared 16k pool across 4 slots (--kv-unified). Thinking stays on in this catalog entry.\n\nllama-bench throughput is the same model/split as bolt-fast-128k (v100mmq, 2026-11-23): about 748 prompt / 54 gen tok/s at depth 0, 676 / 47 at 32k. A knowledge-partitioning v5 labelling run (thinking off, short JSON) reached about 35.4 labels/min, or 6.6 s mean latency. Shares port 5010 with the interactive profile; do not launch both."
+      "launch_notes": "Bulk labelling / short parallel jobs, not everyday chat. Same 24GB all-GPU Bolt fit and v100mmq backend as the 128k profile, but context is a shared 16k pool across 4 slots (--kv-unified). Thinking stays on in this catalog entry.\n\nllama-bench throughput is the same model/split as bolt-fast-128k (v100mmq, 2026-11-23): about 748 prompt / 54 gen tok/s at depth 0, 676 / 47 at 32k. A knowledge-partitioning v5 labelling run (thinking off, short JSON) reached about 35.4 labels/min, or 6.6 s mean latency. Shares port 5010 with the interactive profile; do not launch both.",
+      "vram_estimate": {
+        "gpus": 2,
+        "vram_budget_gb": 28.0,
+        "vram_budget_single_gb": 16.0,
+        "weights_vram_gb": 20.51,
+        "kv_gb_per_1k_f16": 0.007629,
+        "kv_swa_gb_f16": 0,
+        "overhead_gb": 1.5,
+        "basis": "Same all-GPU Bolt weights as the 128k profile. -c 16384 is the total shared KV pool (--kv-unified); -np 4 does not multiply KV. Estimate."
+      }
     },
     {
       "id": "qwen27b-q6-128k",
@@ -337,7 +357,17 @@
         "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
       },
       "thinking": "on",
-      "launch_notes": "Best everyday dense Qwen 3.8 27B fit on this pair: UD-Q6_K, fully on GPU, 128k context, thinking on at medium. Good when you want higher-quality Qwen reasoning than Q4, still all on the 3060 + V100 with no CPU experts. After load on 2026-11-19 (desktop idle) VRAM was tight but stable: 3060 11428 MiB used / 483 free, V100 15508 / 637 free. The 11,15 split is the one that kept both cards at or above about 400 MiB free at 128k.\n\nMeasured llama-bench on v100mmq (af5c58347, 2026-11-24), same -ts 11/15 and q8_0 KV: 758 prompt / 21.7 gen tok/s at depth 0. An earlier run on the inkling-era build (2026-11-21) was 730 / 20.7 at depth 0 and 264 / 17.7 at 32k. There is no llama-bench at a full 128k fill. Generation is slower than Bolt (~54 tok/s) because this is a dense 27B, not a sparse MoE."
+      "launch_notes": "Best everyday dense Qwen 3.8 27B fit on this pair: UD-Q6_K, fully on GPU, 128k context, thinking on at medium. Good when you want higher-quality Qwen reasoning than Q4, still all on the 3060 + V100 with no CPU experts. After load on 2026-11-19 (desktop idle) VRAM was tight but stable: 3060 11428 MiB used / 483 free, V100 15508 / 637 free. The 11,15 split is the one that kept both cards at or above about 400 MiB free at 128k.\n\nMeasured llama-bench on v100mmq (af5c58347, 2026-11-24), same -ts 11/15 and q8_0 KV: 758 prompt / 21.7 gen tok/s at depth 0. An earlier run on the inkling-era build (2026-11-21) was 730 / 20.7 at depth 0 and 264 / 17.7 at 32k. There is no llama-bench at a full 128k fill. Generation is slower than Bolt (~54 tok/s) because this is a dense 27B, not a sparse MoE.",
+      "vram_estimate": {
+        "gpus": 2,
+        "vram_budget_gb": 28.0,
+        "vram_budget_single_gb": 16.0,
+        "weights_vram_gb": 20.47,
+        "kv_gb_per_1k_f16": 0.061035,
+        "kv_swa_gb_f16": 0,
+        "overhead_gb": 1.7,
+        "basis": "Dense Qwen 3.8 27B UD-Q6_K all-GPU (20.47 GB file). 16 full-attn layers of 65 (interval 4, rest SSM). After-load measured 26.3 GB at 128k q8_0 KV (11428+15508 MiB). Estimate calibrated to that."
+      }
     },
     {
       "id": "qwen27b-q4",
@@ -391,7 +421,17 @@
         "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
       },
       "thinking": "on",
-      "launch_notes": "Lighter everyday Qwen 3.8 27B (UD-Q4_K_XL) at 32k with --fit, thinking on at medium. Use this when you want Qwen and do not need the Q6 128k context. The default backend is the older llama-baseline tree because this --fit flag set was tuned there.\n\nA comparable all-GPU llama-bench of the same Q4 file on v100mmq (2026-11-24, -ts 11/15, depth 0) measured 760 prompt / 25.0 gen tok/s. That bench used a fixed split, not --fit, so treat it as the all-GPU ceiling rather than an exact match for this launcher. Q4 thinking-off labelling (v100mmq, 8 chunks) was about 18.1 labels/min; thinking-on was 3.72 labels/min because outputs grew from ~68 tokens to ~808."
+      "launch_notes": "Lighter everyday Qwen 3.8 27B (UD-Q4_K_XL) at 32k with --fit, thinking on at medium. Use this when you want Qwen and do not need the Q6 128k context. The default backend is the older llama-baseline tree because this --fit flag set was tuned there.\n\nA comparable all-GPU llama-bench of the same Q4 file on v100mmq (2026-11-24, -ts 11/15, depth 0) measured 760 prompt / 25.0 gen tok/s. That bench used a fixed split, not --fit, so treat it as the all-GPU ceiling rather than an exact match for this launcher. Q4 thinking-off labelling (v100mmq, 8 chunks) was about 18.1 labels/min; thinking-on was 3.72 labels/min because outputs grew from ~68 tokens to ~808.",
+      "vram_estimate": {
+        "gpus": 2,
+        "vram_budget_gb": 28.0,
+        "vram_budget_single_gb": 16.0,
+        "weights_vram_gb": 16.69,
+        "kv_gb_per_1k_f16": 0.061035,
+        "kv_swa_gb_f16": 0,
+        "overhead_gb": 1.7,
+        "basis": "Qwen 3.8 27B UD-Q4_K_XL (16.69 GB file) with --fit, same 16 full-attn hybrid KV as Q6. No after-load server measurement at 32k; estimate from file size + KV + overhead."
+      }
     },
     {
       "id": "qwen27b-q3",
@@ -443,7 +483,17 @@
         "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
       },
       "thinking": "on",
-      "launch_notes": "Abliterated Huihui Qwen 3.8 27B UD-Q3_K_XL at 49k context, all-GPU with -ts 47,17. Use this when you specifically want the abliterated Q3, not the regular Q4/Q6. Thinking-off flags are not passed.\n\nThis exact quant and split have not been llama-bench'd on the 3060 + V100. Nearby regular (non-abliterated) Q4/Q6 all-GPU figures on this pair are in the 22-25 tok/s generation range at short context (v100mmq, 2026-11-24). Expect a lighter quant to be at least as fast, but do not treat that as a measured number for this file."
+      "launch_notes": "Abliterated Huihui Qwen 3.8 27B UD-Q3_K_XL at 49k context, all-GPU with -ts 47,17. Use this when you specifically want the abliterated Q3, not the regular Q4/Q6. Thinking-off flags are not passed.\n\nThis exact quant and split have not been llama-bench'd on the 3060 + V100. Nearby regular (non-abliterated) Q4/Q6 all-GPU figures on this pair are in the 22-25 tok/s generation range at short context (v100mmq, 2026-11-24). Expect a lighter quant to be at least as fast, but do not treat that as a measured number for this file.",
+      "vram_estimate": {
+        "gpus": 2,
+        "vram_budget_gb": 28.0,
+        "vram_budget_single_gb": 16.0,
+        "weights_vram_gb": 12.41,
+        "kv_gb_per_1k_f16": 0.061035,
+        "kv_swa_gb_f16": 0,
+        "overhead_gb": 1.6,
+        "basis": "Abliterated Qwen 3.8 27B UD-Q3_K_XL (12.41 GB file), all-GPU, same hybrid KV as the regular 27B. Not separately measured; estimate."
+      }
     },
     {
       "id": "qwen27b-q4-np4",
@@ -497,7 +547,17 @@
       "env": {
         "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
       },
-      "launch_notes": "Batch labelling with regular Qwen 3.8 27B UD-Q4_K_XL: 128k context, 4 slots, v100mmq, thinking on at medium in this catalog entry. Good when you want Qwen labels rather than Bolt/Qwen3.6 throughput. Shares no port with the everyday Q4 profile (this one is 5016).\n\nAll-GPU llama-bench of this file on v100mmq (2026-11-24, -ts 11/15, depth 0): 760 prompt / 25.0 gen tok/s. Labelling on this build with thinking off was about 18.1 labels/min (~13.2 s mean latency, ~68 output tokens). The same setup with thinking on dropped to 3.72 labels/min (~54 s, ~808 output tokens). Old vs v100mmq builds did not differ meaningfully on that labelling test."
+      "launch_notes": "Batch labelling with regular Qwen 3.8 27B UD-Q4_K_XL: 128k context, 4 slots, v100mmq, thinking on at medium in this catalog entry. Good when you want Qwen labels rather than Bolt/Qwen3.6 throughput. Shares no port with the everyday Q4 profile (this one is 5016).\n\nAll-GPU llama-bench of this file on v100mmq (2026-11-24, -ts 11/15, depth 0): 760 prompt / 25.0 gen tok/s. Labelling on this build with thinking off was about 18.1 labels/min (~13.2 s mean latency, ~68 output tokens). The same setup with thinking on dropped to 3.72 labels/min (~54 s, ~808 output tokens). Old vs v100mmq builds did not differ meaningfully on that labelling test.",
+      "vram_estimate": {
+        "gpus": 2,
+        "vram_budget_gb": 28.0,
+        "vram_budget_single_gb": 16.0,
+        "weights_vram_gb": 16.69,
+        "kv_gb_per_1k_f16": 0.061035,
+        "kv_swa_gb_f16": 0,
+        "overhead_gb": 1.8,
+        "basis": "Same Q4 27B weights as the 32k profile, 128k total KV pool split across 4 slots (llama-server -c is the total, not per slot). Estimate."
+      }
     },
     {
       "id": "inkling2-mini-q4",
@@ -559,7 +619,17 @@
         "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
       },
       "thinking": "on",
-      "launch_notes": "Short-context Inkling 2 Mini (UD-Q4_K_XL, 16.4 GiB) with the vision projector, 28k context, thinking on at high. This is the interactive Inkling profile for normal chats. The default inkling2-colocate backend keeps each loop pass's state on the GPU that owns the shared loop weights. A 16 GB V100 cannot hold this GGUF by itself.\n\nMeasured on this pair with the production split -ts 5,44 and q8_0 KV. v100mmq (2026-11-24), launcher-matched -b 512 -ub 128: 489 prompt / 31.7 gen tok/s at depth 0, and 262 / 29.1 tok/s at depth 24576 (near this 28k window). The same short split at depth 0 with a larger default ubatch was about 616-622 / 32 tok/s (colocate and earlier Q4 runs). Generation is slower than Bolt (~54 tok/s) and the fast MoE models (~75-105 tok/s), but faster than dense Qwen 27B Q6 (~22 tok/s)."
+      "launch_notes": "Short-context Inkling 2 Mini (UD-Q4_K_XL, 16.4 GiB) with the vision projector, 28k context, thinking on at high. This is the interactive Inkling profile for normal chats. The default inkling2-colocate backend keeps each loop pass's state on the GPU that owns the shared loop weights. A 16 GB V100 cannot hold this GGUF by itself.\n\nMeasured on this pair with the production split -ts 5,44 and q8_0 KV. v100mmq (2026-11-24), launcher-matched -b 512 -ub 128: 489 prompt / 31.7 gen tok/s at depth 0, and 262 / 29.1 tok/s at depth 24576 (near this 28k window). The same short split at depth 0 with a larger default ubatch was about 616-622 / 32 tok/s (colocate and earlier Q4 runs). Generation is slower than Bolt (~54 tok/s) and the fast MoE models (~75-105 tok/s), but faster than dense Qwen 27B Q6 (~22 tok/s).",
+      "vram_estimate": {
+        "gpus": 2,
+        "vram_budget_gb": 28.0,
+        "vram_budget_single_gb": 16.0,
+        "weights_vram_gb": 17.02,
+        "kv_gb_per_1k_f16": 0.091553,
+        "kv_swa_gb_f16": 0,
+        "overhead_gb": 1.7,
+        "basis": "Inkling 2 Mini UD-Q4_K_XL 16.42 GB plus 0.60 GB mmproj, all-GPU. After-load measured ~20.0 GB at 28k (4813+15707 MiB). VRAM scales like full-context KV on all 24 layers (not SWA-only). Estimate calibrated to that."
+      }
     },
     {
       "id": "inkling2-mini-q4-long",
@@ -619,7 +689,17 @@
         "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
       },
       "thinking": "on",
-      "launch_notes": "128k text-only Inkling 2 Mini for long documents or long OpenCode sessions (this is also the current OpenCode default on the desktop). No mmproj, so more VRAM can go to context. Uses -ts 12,37 and -ub 80; the inkling2-colocate backend is recommended. Thinking on at high.\n\nMeasured on this pair with that exact long split and ubatch 80 (q8_0 KV, 16.4 GiB Q4 file; llama-bench sometimes labels it Q8_0). Depth 0: 320 prompt / 30.2 gen tok/s. 32k: 152 / 26.1. 64k: 105 / 22.6. 100k: 78 / 19.1. Prompt speed falls off as the 128k window fills; generation stays in the high teens to low 30s tok/s.\n\nInkling is a poor labelling worker with thinking on: an np4 v100mmq run (2026-11-24, 8 chunks) was only 2.13 requests/min, about 102 s each, because completions averaged ~1520 tokens of reasoning."
+      "launch_notes": "128k text-only Inkling 2 Mini for long documents or long OpenCode sessions (this is also the current OpenCode default on the desktop). No mmproj, so more VRAM can go to context. Uses -ts 12,37 and -ub 80; the inkling2-colocate backend is recommended. Thinking on at high.\n\nMeasured on this pair with that exact long split and ubatch 80 (q8_0 KV, 16.4 GiB Q4 file; llama-bench sometimes labels it Q8_0). Depth 0: 320 prompt / 30.2 gen tok/s. 32k: 152 / 26.1. 64k: 105 / 22.6. 100k: 78 / 19.1. Prompt speed falls off as the 128k window fills; generation stays in the high teens to low 30s tok/s.\n\nInkling is a poor labelling worker with thinking on: an np4 v100mmq run (2026-11-24, 8 chunks) was only 2.13 requests/min, about 102 s each, because completions averaged ~1520 tokens of reasoning.",
+      "vram_estimate": {
+        "gpus": 2,
+        "vram_budget_gb": 28.0,
+        "vram_budget_single_gb": 16.0,
+        "weights_vram_gb": 16.42,
+        "kv_gb_per_1k_f16": 0.091553,
+        "kv_swa_gb_f16": 0,
+        "overhead_gb": 1.9,
+        "basis": "Same 16.42 GB Q4 file, no mmproj. After-load measured ~24.4 GB at 128k (11357+13643 MiB), which matches full-context KV on all 24 loop layers. Estimate calibrated to that."
+      }
     },
     {
       "id": "inkling2-mini-uncensored-long",
@@ -679,7 +759,17 @@
         "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
       },
       "thinking": "on",
-      "launch_notes": "128k uncensored Inkling 2 Mini on the same colocate backend, split, and thinking-on policy as the official Q4 long profile, with a slightly smaller ubatch (64). Use this when you want the uncensored GGUF rather than the official Mini.\n\nThis uncensored file was not llama-bench'd separately on the 3060 + V100. The official UD-Q4_K_XL long profile (same -ts 12,37, ubatch 80) measured 320 / 30 tok/s at depth 0 and 78 / 19 at 100k. Treat those as a nearby reference, not a substitute measurement."
+      "launch_notes": "128k uncensored Inkling 2 Mini on the same colocate backend, split, and thinking-on policy as the official Q4 long profile, with a slightly smaller ubatch (64). Use this when you want the uncensored GGUF rather than the official Mini.\n\nThis uncensored file was not llama-bench'd separately on the 3060 + V100. The official UD-Q4_K_XL long profile (same -ts 12,37, ubatch 80) measured 320 / 30 tok/s at depth 0 and 78 / 19 at 100k. Treat those as a nearby reference, not a substitute measurement.",
+      "vram_estimate": {
+        "gpus": 2,
+        "vram_budget_gb": 28.0,
+        "vram_budget_single_gb": 16.0,
+        "weights_vram_gb": 15.39,
+        "kv_gb_per_1k_f16": 0.091553,
+        "kv_swa_gb_f16": 0,
+        "overhead_gb": 1.9,
+        "basis": "Uncensored Inkling 15.39 GB file, same 24-layer KV as official Mini, no mmproj. After-load comments reported the same 11357+13643 MiB as the official 128k Q4; this estimate uses the smaller GGUF and the same KV/overhead model."
+      }
     },
     {
       "id": "flash-next-128k",
@@ -752,7 +842,17 @@
         "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
       },
       "thinking": "on",
-      "launch_notes": "Qwen 3.8 Flash-Next with vision at 128k. A V100-tuned hybrid: experts of blocks 0-3 pinned on the 3060, then -ncmoe 39, split -ts 14,16. That puts 13 expert layers on GPU (4+9) versus 6 on the 256k profile, so this is the faster Flash-Next chat option if 128k is enough. Thinking on at medium. After a live start, VRAM was tight: 3060 ~11270 MiB used / 641 free, V100 15627 / 518 free. -ncmoe 38, or one more pinned early expert, OOMs.\n\nNo llama-bench was recorded with this exact 128k pin + -ncmoe 39 layout. Nearby measurements: v100mmq on 2026-11-23 with a looser -ncmoe 38 -ts 11,16 (no pin) was 281 prompt / 17.7 gen tok/s at depth 0, and OOM'd at 32k. The 256k production launcher (see that profile) measured ~18 gen tok/s in a live chat. Expect mid-teens generation, not Bolt-like 50 tok/s, because most experts still sit in RAM."
+      "launch_notes": "Qwen 3.8 Flash-Next with vision at 128k. A V100-tuned hybrid: experts of blocks 0-3 pinned on the 3060, then -ncmoe 39, split -ts 14,16. That puts 13 expert layers on GPU (4+9) versus 6 on the 256k profile, so this is the faster Flash-Next chat option if 128k is enough. Thinking on at medium. After a live start, VRAM was tight: 3060 ~11270 MiB used / 641 free, V100 15627 / 518 free. -ncmoe 38, or one more pinned early expert, OOMs.\n\nNo llama-bench was recorded with this exact 128k pin + -ncmoe 39 layout. Nearby measurements: v100mmq on 2026-11-23 with a looser -ncmoe 38 -ts 11,16 (no pin) was 281 prompt / 17.7 gen tok/s at depth 0, and OOM'd at 32k. The 256k production launcher (see that profile) measured ~18 gen tok/s in a live chat. Expect mid-teens generation, not Bolt-like 50 tok/s, because most experts still sit in RAM.",
+      "vram_estimate": {
+        "gpus": 2,
+        "vram_budget_gb": 28.0,
+        "vram_budget_single_gb": 16.0,
+        "weights_vram_gb": 23.31,
+        "kv_gb_per_1k_f16": 0.022888,
+        "kv_swa_gb_f16": 0,
+        "overhead_gb": 1.5,
+        "basis": "Flash-Next UD-Q3_K_XL is an 83.8 GB sharded GGUF; -ncmoe 39 plus blk.0-3 pinned keeps 13 expert layers on GPU (not the full file). 12 full-attn hybrid layers. After-load measured ~26.3 GB (11270+15627 MiB) including mmproj. weights_vram_gb is derived from that measurement minus KV and overhead."
+      }
     },
     {
       "id": "flash-next-256k",
@@ -823,7 +923,17 @@
         "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
       },
       "thinking": "on",
-      "launch_notes": "Qwen 3.8 Flash-Next at native 256k with vision. Six expert layers stay on the GPUs (-ncmoe 42), the rest in RAM; -ts 11,16. Use this when you need the full 256k window. Thinking on at medium. After load on 2026-11-20 (desktop idle): 3060 7195 MiB used / 4716 free, V100 14614 / 1531 free.\n\nLive chat with thinking on, same 256k launcher (2026-11-20): 17.9 tok/s generation at the start of a chat; 254.7 tok/s prompt / 16.6 tok/s generation at a ~29.4k-token prompt. An earlier llama-bench (2026-11-19, -ncmoe 38, not identical to this -ncmoe 42 launcher) was 248.8 / 19.9 at depth 0 and 208 / 17.5 at 32k. The later v100mmq bench of -ncmoe 38 was 281 / 17.7 at depth 0 but OOM'd at 32k, which is why the 256k launcher uses -ncmoe 42."
+      "launch_notes": "Qwen 3.8 Flash-Next at native 256k with vision. Six expert layers stay on the GPUs (-ncmoe 42), the rest in RAM; -ts 11,16. Use this when you need the full 256k window. Thinking on at medium. After load on 2026-11-20 (desktop idle): 3060 7195 MiB used / 4716 free, V100 14614 / 1531 free.\n\nLive chat with thinking on, same 256k launcher (2026-11-20): 17.9 tok/s generation at the start of a chat; 254.7 tok/s prompt / 16.6 tok/s generation at a ~29.4k-token prompt. An earlier llama-bench (2026-11-19, -ncmoe 38, not identical to this -ncmoe 42 launcher) was 248.8 / 19.9 at depth 0 and 208 / 17.5 at 32k. The later v100mmq bench of -ncmoe 38 was 281 / 17.7 at depth 0 but OOM'd at 32k, which is why the 256k launcher uses -ncmoe 42.",
+      "vram_estimate": {
+        "gpus": 2,
+        "vram_budget_gb": 28.0,
+        "vram_budget_single_gb": 16.0,
+        "weights_vram_gb": 16.87,
+        "kv_gb_per_1k_f16": 0.022888,
+        "kv_swa_gb_f16": 0,
+        "overhead_gb": 1.5,
+        "basis": "Same 83.8 GB Flash-Next file with -ncmoe 42 (6 expert layers on GPU) plus mmproj. After-load measured ~21.3 GB (7195+14614 MiB). weights_vram_gb is derived from that measurement minus 256k q8_0 KV and overhead."
+      }
     },
     {
       "id": "nemotron-super-128k-vision",
@@ -890,7 +1000,17 @@
         "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
       },
       "thinking": "on",
-      "launch_notes": "Nemotron Super 120B heretic with vision at 128k. This is the big, expert-in-RAM model: -ot exps=CPU keeps MoE experts in the 128 GB of DDR5, and only attention / shared layers / KV stay on the two GPUs. Good for long-context Super work with images. Thinking on. The -ts 2,1 split is still the live desktop flag set; it was originally tuned on a 12 GB + 6 GB pair and has not been re-tuned for the V100. Shares port 5003 with the 256k text profile.\n\nThroughput has not been re-measured on the current 3060 + V100 pair. Older 3060 + 2060 numbers from before the V100 swap should not be used here. Expect generation to be limited by RAM bandwidth, not GPU compute, similar in kind to other experts-in-RAM models on this machine (Bolt experts-in-RAM was about 28 tok/s on the V100-era all-GPU benches, but that is a different, much smaller model)."
+      "launch_notes": "Nemotron Super 120B heretic with vision at 128k. This is the big, expert-in-RAM model: -ot exps=CPU keeps MoE experts in the 128 GB of DDR5, and only attention / shared layers / KV stay on the two GPUs. Good for long-context Super work with images. Thinking on. The -ts 2,1 split is still the live desktop flag set; it was originally tuned on a 12 GB + 6 GB pair and has not been re-tuned for the V100. Shares port 5003 with the 256k text profile.\n\nThroughput has not been re-measured on the current 3060 + V100 pair. Older 3060 + 2060 numbers from before the V100 swap should not be used here. Expect generation to be limited by RAM bandwidth, not GPU compute, similar in kind to other experts-in-RAM models on this machine (Bolt experts-in-RAM was about 28 tok/s on the V100-era all-GPU benches, but that is a different, much smaller model).",
+      "vram_estimate": {
+        "gpus": 2,
+        "vram_budget_gb": 28.0,
+        "vram_budget_single_gb": 16.0,
+        "weights_vram_gb": 6.28,
+        "kv_gb_per_1k_f16": 0.007629,
+        "kv_swa_gb_f16": 0,
+        "overhead_gb": 1.5,
+        "basis": "Super 120B i1-Q4_K_M is an 80.1 GB sharded GGUF; -ot exps=CPU leaves ~4.67 GB non-expert tensors on GPU plus 1.62 GB mmproj. Same 8 full-attn hybrid KV as Bolt. Not re-measured on the V100; estimate from tensor sizes + KV + overhead."
+      }
     },
     {
       "id": "nemotron-super-256k-text",
@@ -956,7 +1076,17 @@
         "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
       },
       "thinking": "on",
-      "launch_notes": "Same Super 120B heretic as the vision profile, but 256k text-only (no mmproj) so the 256k KV can fit. Experts still live in system RAM. Thinking on. Same live -ts 2,1 caveat and same port 5003.\n\nNo 3060 + V100 llama-bench or live tok/s figures were recorded for this profile after the V100 was installed. Do not reuse the older 3060 + 2060 tables. Plan on a heavy RAM footprint (tens of GB for experts plus 256k KV) and RAM-bandwidth-bound generation."
+      "launch_notes": "Same Super 120B heretic as the vision profile, but 256k text-only (no mmproj) so the 256k KV can fit. Experts still live in system RAM. Thinking on. Same live -ts 2,1 caveat and same port 5003.\n\nNo 3060 + V100 llama-bench or live tok/s figures were recorded for this profile after the V100 was installed. Do not reuse the older 3060 + 2060 tables. Plan on a heavy RAM footprint (tens of GB for experts plus 256k KV) and RAM-bandwidth-bound generation.",
+      "vram_estimate": {
+        "gpus": 2,
+        "vram_budget_gb": 28.0,
+        "vram_budget_single_gb": 16.0,
+        "weights_vram_gb": 4.67,
+        "kv_gb_per_1k_f16": 0.007629,
+        "kv_swa_gb_f16": 0,
+        "overhead_gb": 1.5,
+        "basis": "Same Super 120B experts-in-RAM fit, text-only (no mmproj), 256k KV. Not re-measured on the V100; estimate from 4.67 GB non-expert tensors + KV + overhead."
+      }
     },
     {
       "id": "qwen36-interactive",
@@ -1011,7 +1141,17 @@
         "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
       },
       "thinking": "on",
-      "launch_notes": "Interactive Qwen 3.6 35B-A3B (UD-Q4_K_XL, 20.8 GiB) with thinking on, 128k context, 2 slots, v100mmq, V100-heavy -ts 10,16. This is the fast MoE chat option: far higher generation speed than dense Qwen 27B or Flash-Next, while still feeling like Qwen. If the V100 OOMs, try -ts 11,15 before cutting context.\n\nllama-bench on v100mmq (2026-11-24, all-GPU, q8_0 KV, -ts 10/16): 2691 prompt / 97.6 gen tok/s at depth 0, and 753 / 74.3 tok/s at 32k. That is about 1.8x Bolt's short-context generation (53.7 tok/s). Peak at 32k was 9447 MiB on the 3060 and 14043 MiB on the V100, with comfortable thermal headroom. There is no separate llama-bench of the 128k / 2-slot interactive server layout; those figures are the model+split ceiling."
+      "launch_notes": "Interactive Qwen 3.6 35B-A3B (UD-Q4_K_XL, 20.8 GiB) with thinking on, 128k context, 2 slots, v100mmq, V100-heavy -ts 10,16. This is the fast MoE chat option: far higher generation speed than dense Qwen 27B or Flash-Next, while still feeling like Qwen. If the V100 OOMs, try -ts 11,15 before cutting context.\n\nllama-bench on v100mmq (2026-11-24, all-GPU, q8_0 KV, -ts 10/16): 2691 prompt / 97.6 gen tok/s at depth 0, and 753 / 74.3 tok/s at 32k. That is about 1.8x Bolt's short-context generation (53.7 tok/s). Peak at 32k was 9447 MiB on the 3060 and 14043 MiB on the V100, with comfortable thermal headroom. There is no separate llama-bench of the 128k / 2-slot interactive server layout; those figures are the model+split ceiling.",
+      "vram_estimate": {
+        "gpus": 2,
+        "vram_budget_gb": 28.0,
+        "vram_budget_single_gb": 16.0,
+        "weights_vram_gb": 20.83,
+        "kv_gb_per_1k_f16": 0.019073,
+        "kv_swa_gb_f16": 0,
+        "overhead_gb": 1.8,
+        "basis": "Qwen 3.6 35B-A3B UD-Q4_K_XL all-GPU (20.83 GB file). 10 full-attn layers of 40 (interval 4). llama-bench at 32k peaked ~22.9 GB (9447+14043 MiB). 128k / 2-slot server is estimated from that KV scale."
+      }
     },
     {
       "id": "qwen36-np4",
@@ -1068,7 +1208,17 @@
       "env": {
         "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
       },
-      "launch_notes": "Fastest measured v5 labelling config on this rig: Qwen 3.6 35B-A3B, thinking off, 4 slots, 32k, v100mmq, -ts 10,16. Use this for bulk short-JSON labelling, not for chat (use qwen36-interactive instead). Shares port 5021 with the other Qwen 3.6 profiles.\n\nllama-bench (2026-11-24): 2691 / 97.6 tok/s at depth 0, 753 / 74.3 at 32k. Labelling (thinking off, official v5 rubric, 50 chunks, np4): 76.6 labels/min, 3.07 s mean latency, 50/50 valid JSON, Spearman U vs Bolt 0.70. That is about 2.2x Bolt's 35.4 labels/min and far above Qwen 27B Q4 thinking-off (18.1/min)."
+      "launch_notes": "Fastest measured v5 labelling config on this rig: Qwen 3.6 35B-A3B, thinking off, 4 slots, 32k, v100mmq, -ts 10,16. Use this for bulk short-JSON labelling, not for chat (use qwen36-interactive instead). Shares port 5021 with the other Qwen 3.6 profiles.\n\nllama-bench (2026-11-24): 2691 / 97.6 tok/s at depth 0, 753 / 74.3 at 32k. Labelling (thinking off, official v5 rubric, 50 chunks, np4): 76.6 labels/min, 3.07 s mean latency, 50/50 valid JSON, Spearman U vs Bolt 0.70. That is about 2.2x Bolt's 35.4 labels/min and far above Qwen 27B Q4 thinking-off (18.1/min).",
+      "vram_estimate": {
+        "gpus": 2,
+        "vram_budget_gb": 28.0,
+        "vram_budget_single_gb": 16.0,
+        "weights_vram_gb": 20.83,
+        "kv_gb_per_1k_f16": 0.019073,
+        "kv_swa_gb_f16": 0,
+        "overhead_gb": 1.8,
+        "basis": "Same Qwen 3.6 all-GPU weights. -c 32768 is the total KV pool (n_ctx_slot=8192 with 4 slots). Labelling peak ~22.6 GB (9426+13683 MiB). Estimate."
+      }
     },
     {
       "id": "qwen36-np6",
@@ -1127,7 +1277,17 @@
       "env": {
         "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
       },
-      "launch_notes": "Higher-concurrency Qwen 3.6 batch with thinking left on (98k context, 6 slots, ubatch 1024). Use when you want more in-flight jobs than np4 but still want thinking. Shares port 5021.\n\nThe model+split was benched (v100mmq, 2026-11-24): 97.6 gen tok/s at depth 0 and 74.3 at 32k. This exact np6 / 98k server layout was not separately throughput-tested. The np4 thinking-off labelling rate (76.6 labels/min) will not apply here, because thinking-on outputs are much longer."
+      "launch_notes": "Higher-concurrency Qwen 3.6 batch with thinking left on (98k context, 6 slots, ubatch 1024). Use when you want more in-flight jobs than np4 but still want thinking. Shares port 5021.\n\nThe model+split was benched (v100mmq, 2026-11-24): 97.6 gen tok/s at depth 0 and 74.3 at 32k. This exact np6 / 98k server layout was not separately throughput-tested. The np4 thinking-off labelling rate (76.6 labels/min) will not apply here, because thinking-on outputs are much longer.",
+      "vram_estimate": {
+        "gpus": 2,
+        "vram_budget_gb": 28.0,
+        "vram_budget_single_gb": 16.0,
+        "weights_vram_gb": 20.83,
+        "kv_gb_per_1k_f16": 0.019073,
+        "kv_swa_gb_f16": 0,
+        "overhead_gb": 1.9,
+        "basis": "Same Qwen 3.6 weights, 98k total KV pool across 6 slots. No separate after-load measurement; estimate from file size + hybrid KV + overhead."
+      }
     },
     {
       "id": "qwen36-np8",
@@ -1188,7 +1348,17 @@
       "env": {
         "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
       },
-      "launch_notes": "Max-slot Qwen 3.6 batch labelling: thinking off, 8 slots, 64k, ubatch 1024, v100mmq. Shares port 5021. Use qwen36-interactive for chat.\n\nSame model bench as the other Qwen 3.6 profiles (97.6 / 74.3 gen tok/s at depth 0 / 32k). The recorded labelling test used np4, not np8: 76.6 labels/min with thinking off. np8 itself was not timed on a 50-chunk run."
+      "launch_notes": "Max-slot Qwen 3.6 batch labelling: thinking off, 8 slots, 64k, ubatch 1024, v100mmq. Shares port 5021. Use qwen36-interactive for chat.\n\nSame model bench as the other Qwen 3.6 profiles (97.6 / 74.3 gen tok/s at depth 0 / 32k). The recorded labelling test used np4, not np8: 76.6 labels/min with thinking off. np8 itself was not timed on a 50-chunk run.",
+      "vram_estimate": {
+        "gpus": 2,
+        "vram_budget_gb": 28.0,
+        "vram_budget_single_gb": 16.0,
+        "weights_vram_gb": 20.83,
+        "kv_gb_per_1k_f16": 0.019073,
+        "kv_swa_gb_f16": 0,
+        "overhead_gb": 2.0,
+        "basis": "Same Qwen 3.6 weights, 64k total KV pool across 8 slots. No separate after-load measurement; estimate."
+      }
     },
     {
       "id": "gemma4-interactive",
@@ -1243,7 +1413,18 @@
         "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
       },
       "thinking": "on",
-      "launch_notes": "Interactive Gemma 4 26B-A4B QAT Q4_0 with thinking on, 32k, one slot, v100mmq, -ts 10,16. This is the short-context speed champion among models measured on this pair, and a reasonable chat option if you want Gemma rather than Bolt or Qwen. The live desktop script is a thinking-off np4 copy; this catalog entry keeps thinking on.\n\nllama-bench on v100mmq (2026-11-24): 2397 prompt / 105.1 gen tok/s at depth 0 (about 2.0x Bolt's 53.7), and 314 / 72.3 tok/s at 32k. VRAM was comfortable (about 6.2/9.1 GiB at depth 0, 6.8/10.0 GiB at 32k). No thinking-on labelling run was recorded for Gemma."
+      "launch_notes": "Interactive Gemma 4 26B-A4B QAT Q4_0 with thinking on, 32k, one slot, v100mmq, -ts 10,16. This is the short-context speed champion among models measured on this pair, and a reasonable chat option if you want Gemma rather than Bolt or Qwen. The live desktop script is a thinking-off np4 copy; this catalog entry keeps thinking on.\n\nllama-bench on v100mmq (2026-11-24): 2397 prompt / 105.1 gen tok/s at depth 0 (about 2.0x Bolt's 53.7), and 314 / 72.3 tok/s at 32k. VRAM was comfortable (about 6.2/9.1 GiB at depth 0, 6.8/10.0 GiB at 32k). No thinking-on labelling run was recorded for Gemma.",
+      "vram_estimate": {
+        "gpus": 2,
+        "vram_budget_gb": 28.0,
+        "vram_budget_single_gb": 16.0,
+        "weights_vram_gb": 13.45,
+        "kv_gb_per_1k_f16": 0.019073,
+        "kv_swa_gb_f16": 0.195312,
+        "kv_swa_window": 1024,
+        "overhead_gb": 2.3,
+        "basis": "Gemma 4 26B-A4B Q4_0 all-GPU (13.45 GB file). 5 full-attn layers scale with context; 25 SWA layers cap at a 1024-token window. llama-bench at 32k peaked ~16.4 GB (6762+10009 MiB). Estimate calibrated to that."
+      }
     },
     {
       "id": "gemma4-np4",
@@ -1298,7 +1479,18 @@
       "env": {
         "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
       },
-      "launch_notes": "Gemma 4 26B-A4B batch labelling (thinking off, 4 slots, 32k), matching the live desktop launcher. Best Bolt-U agreement of the fast MoE labellers tested here, and second in labels/min after Qwen 3.6. Use gemma4-interactive for chat. Shares port 5020.\n\nllama-bench (2026-11-24): 2397 / 105.1 tok/s at depth 0, 314 / 72.3 at 32k. Labelling (thinking off, v5 rubric, 50 chunks, np4): 61.6 labels/min, 3.85 s mean latency, 50/50 valid JSON, Spearman U vs Bolt 0.80 (highest of Qwen3.6 / Gemma / Kolibri). About 1.7x Bolt's 35.4 labels/min."
+      "launch_notes": "Gemma 4 26B-A4B batch labelling (thinking off, 4 slots, 32k), matching the live desktop launcher. Best Bolt-U agreement of the fast MoE labellers tested here, and second in labels/min after Qwen 3.6. Use gemma4-interactive for chat. Shares port 5020.\n\nllama-bench (2026-11-24): 2397 / 105.1 tok/s at depth 0, 314 / 72.3 at 32k. Labelling (thinking off, v5 rubric, 50 chunks, np4): 61.6 labels/min, 3.85 s mean latency, 50/50 valid JSON, Spearman U vs Bolt 0.80 (highest of Qwen3.6 / Gemma / Kolibri). About 1.7x Bolt's 35.4 labels/min.",
+      "vram_estimate": {
+        "gpus": 2,
+        "vram_budget_gb": 28.0,
+        "vram_budget_single_gb": 16.0,
+        "weights_vram_gb": 13.45,
+        "kv_gb_per_1k_f16": 0.019073,
+        "kv_swa_gb_f16": 0.195312,
+        "kv_swa_window": 1024,
+        "overhead_gb": 2.3,
+        "basis": "Same Gemma 4 weights and SWA/full KV as the interactive profile, 32k total pool / 4 slots. Labelling peak ~16.3 GB (6832+9857 MiB). Estimate."
+      }
     },
     {
       "id": "kolibri-interactive",
@@ -1353,7 +1545,18 @@
         "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
       },
       "thinking": "on",
-      "launch_notes": "Interactive Kolibri 1.1 (IQ2_XS-GSQ-RCO 2.25 bpw, 19.9 GiB) with thinking on, 32k, one slot. Requires the kolibri backend (PR #32891 patch on the v100mmq pin). Fast at short context, but generation falls off sharply once the window fills, so this is a better short-chat model than a long-context one. The V100 has no FP4 tensor cores; the file still loads and runs.\n\nllama-bench on the kolibri build (2026-11-24, -ts 10/16, q8_0 KV): 1597 prompt / 76.5 gen tok/s at depth 0, but only 830 / 25.0 tok/s at 32k. That short-context generation still beats Bolt (53.7); the 32k rate does not."
+      "launch_notes": "Interactive Kolibri 1.1 (IQ2_XS-GSQ-RCO 2.25 bpw, 19.9 GiB) with thinking on, 32k, one slot. Requires the kolibri backend (PR #32891 patch on the v100mmq pin). Fast at short context, but generation falls off sharply once the window fills, so this is a better short-chat model than a long-context one. The V100 has no FP4 tensor cores; the file still loads and runs.\n\nllama-bench on the kolibri build (2026-11-24, -ts 10/16, q8_0 KV): 1597 prompt / 76.5 gen tok/s at depth 0, but only 830 / 25.0 tok/s at 32k. That short-context generation still beats Bolt (53.7); the 32k rate does not.",
+      "vram_estimate": {
+        "gpus": 2,
+        "vram_budget_gb": 28.0,
+        "vram_budget_single_gb": 16.0,
+        "weights_vram_gb": 19.87,
+        "kv_gb_per_1k_f16": 0.019073,
+        "kv_swa_gb_f16": 0.039139,
+        "kv_swa_window": 513,
+        "overhead_gb": 2.2,
+        "basis": "Kolibri 1.1 IQ2_XS 19.87 GB file, all-GPU. 10 full-attn layers scale with context; 40 SWA layers cap at 513 tokens. llama-bench at 32k peaked ~22.4 GB (7620+15305 MiB). Estimate calibrated to that."
+      }
     },
     {
       "id": "kolibri-np4",
@@ -1409,7 +1612,18 @@
       "env": {
         "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
       },
-      "launch_notes": "Kolibri 1.1 batch labelling, thinking off, 4 slots. --kv-unified is required: without it the server refuses multi-sequence sparse attention. The shared 32k KV pool is one of the quirks of this profile. Use kolibri-interactive for chat. Shares port 5022.\n\nllama-bench: 76.5 gen tok/s at depth 0, 25.0 at 32k (2026-11-24). Labelling with the kv-unified launcher (thinking off, v5, 50 chunks, np4): 52.6 labels/min, 4.50 s mean latency, 50/50 valid JSON, Spearman U vs Bolt 0.69. Faster than Bolt labelling (35.4/min) and Qwen 27B Q4 thinking-off (18.1/min), but behind Qwen 3.6 and Gemma on this test."
+      "launch_notes": "Kolibri 1.1 batch labelling, thinking off, 4 slots. --kv-unified is required: without it the server refuses multi-sequence sparse attention. The shared 32k KV pool is one of the quirks of this profile. Use kolibri-interactive for chat. Shares port 5022.\n\nllama-bench: 76.5 gen tok/s at depth 0, 25.0 at 32k (2026-11-24). Labelling with the kv-unified launcher (thinking off, v5, 50 chunks, np4): 52.6 labels/min, 4.50 s mean latency, 50/50 valid JSON, Spearman U vs Bolt 0.69. Faster than Bolt labelling (35.4/min) and Qwen 27B Q4 thinking-off (18.1/min), but behind Qwen 3.6 and Gemma on this test.",
+      "vram_estimate": {
+        "gpus": 2,
+        "vram_budget_gb": 28.0,
+        "vram_budget_single_gb": 16.0,
+        "weights_vram_gb": 19.87,
+        "kv_gb_per_1k_f16": 0.019073,
+        "kv_swa_gb_f16": 0.039139,
+        "kv_swa_window": 513,
+        "overhead_gb": 2.2,
+        "basis": "Same Kolibri weights and KV, 32k shared pool (--kv-unified) / 4 slots. Labelling peak ~22.5 GB (7656+15337 MiB). Estimate."
+      }
     },
     {
       "id": "bonsai-ptq1",
@@ -1473,7 +1687,17 @@
         "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
       },
       "thinking": "on",
-      "launch_notes": "Ternary Bonsai 2.5 27B PTQ1 via the PrismML llama.cpp fork (required). Interactive, thinking on at xhigh, default 8k context, optional tensor split at launch time. This is a specialty model, not the everyday chat default.\n\nIt has not been llama-bench'd or chat-timed on the RTX 3060 + Tesla V100 pair. Existing Bonsai notes on this machine are from a different effort (Android / Pixel 7 and an x86 CPU sanity check) and are not speeds for this GPU setup. Treat performance as unknown until someone runs a bench here."
+      "launch_notes": "Ternary Bonsai 2.5 27B PTQ1 via the PrismML llama.cpp fork (required). Interactive, thinking on at xhigh, default 8k context, optional tensor split at launch time. This is a specialty model, not the everyday chat default.\n\nIt has not been llama-bench'd or chat-timed on the RTX 3060 + Tesla V100 pair. Existing Bonsai notes on this machine are from a different effort (Android / Pixel 7 and an x86 CPU sanity check) and are not speeds for this GPU setup. Treat performance as unknown until someone runs a bench here.",
+      "vram_estimate": {
+        "gpus": 1,
+        "vram_budget_gb": 28.0,
+        "vram_budget_single_gb": 16.0,
+        "weights_vram_gb": 5.58,
+        "kv_gb_per_1k_f16": 0.061035,
+        "kv_swa_gb_f16": 0,
+        "overhead_gb": 1.0,
+        "basis": "Ternary Bonsai 2.5 27B PTQ1 5.58 GB file (Qwen3.5 hybrid, 16 full-attn layers like the 27B dense models). Default catalog flags have no -ts (single-GPU budget 16 GB). Not measured on the 3060+V100; estimate from file size + KV + overhead."
+      }
     },
     {
       "id": "arete-q3",
@@ -1525,7 +1749,17 @@
         "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
       },
       "thinking": "on",
-      "launch_notes": "NousResearch Arete 27B Q3_K_M at 49k context, all-GPU with -ts 47,17, thinking not forced off. A dense 27B in the same size class as the Qwen 27B Q3/Q4 fits.\n\nThis exact model and split have not been llama-bench'd on the 3060 + V100. The closest measured dense-27B figures on this pair are regular Qwen 3.8 27B UD-Q4_K_XL and UD-Q6_K on v100mmq (2026-11-24): about 25.0 and 21.7 gen tok/s at depth 0. Those are different files and a different split, so they are only a rough class reference, not a measurement of Arete."
+      "launch_notes": "NousResearch Arete 27B Q3_K_M at 49k context, all-GPU with -ts 47,17, thinking not forced off. A dense 27B in the same size class as the Qwen 27B Q3/Q4 fits.\n\nThis exact model and split have not been llama-bench'd on the 3060 + V100. The closest measured dense-27B figures on this pair are regular Qwen 3.8 27B UD-Q4_K_XL and UD-Q6_K on v100mmq (2026-11-24): about 25.0 and 21.7 gen tok/s at depth 0. Those are different files and a different split, so they are only a rough class reference, not a measurement of Arete.",
+      "vram_estimate": {
+        "gpus": 2,
+        "vram_budget_gb": 28.0,
+        "vram_budget_single_gb": 16.0,
+        "weights_vram_gb": 12.26,
+        "kv_gb_per_1k_f16": 0.061035,
+        "kv_swa_gb_f16": 0,
+        "overhead_gb": 1.6,
+        "basis": "Arete 27B Q3_K_M 12.26 GB file, all-GPU, same 16 full-attn hybrid KV as Qwen 3.8 27B. Not measured on this rig; estimate from file size + KV + overhead."
+      }
     }
   ],
   "opencode": {

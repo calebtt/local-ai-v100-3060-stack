@@ -114,7 +114,7 @@ You can:
 - pick any compatible llama.cpp backend and see whether its binary exists
 - read Launch Notes for the selected config
 - preview the exact command, port, and context
-- inspect common launch parameters (context, thinking, thinking budget, port, slots, GPU split, KV cache, MoE offload); unlock them to override `llama-server` flags for this launch only, then Reset to catalog defaults
+- inspect common launch parameters (context, thinking, thinking budget, port, slots, GPU split, KV cache, MoE offload, and a read-only Est. VRAM figure in GB); unlock them to override `llama-server` flags for this launch only, then Reset to catalog defaults
 - watch a live `nvidia-smi` readout and any running `llama-server` PID/port
 - launch or stop a server, optionally setting the OpenCode default (`model` / `small_model`) to the selected interactive config
 - dry-run OpenCode profile sync in a scrollable dialog and apply it after confirmation

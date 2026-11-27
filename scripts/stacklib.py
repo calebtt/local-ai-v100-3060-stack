@@ -459,6 +459,142 @@ def build_command(
     }
 
 
+
+# Display "GB" using GiB (bytes / 1024^3), matching 12288 MiB = 12.0 GB and 16384 MiB = 16.0 GB.
+MIB_PER_GB = 1024.0
+GIB_BYTES = 1024 ** 3
+VRAM_BUDGET_DUAL_GB = 28.0   # RTX 3060 12 GB + Tesla V100 16 GB
+VRAM_BUDGET_SINGLE_GB = 16.0
+
+# Element size relative to the catalog kv_gb_per_1k_f16 figure (which assumes 2-byte f16/bf16).
+KV_ELEM_BYTES = {
+    "f32": 4.0,
+    "f16": 2.0,
+    "bf16": 2.0,
+    "f8_e4m3": 1.0,
+    "q8_0": 1.0625,
+    "q4_0": 0.5625,
+    "q4_1": 0.625,
+    "q5_0": 0.6875,
+    "q5_1": 0.75,
+    "iq4_nl": 0.5625,
+}
+
+
+def mib_to_gb(mib: str | float) -> float:
+    return float(mib) / MIB_PER_GB
+
+
+def kv_elem_bytes(type_name: str | None) -> float:
+    if not type_name:
+        return 2.0
+    return KV_ELEM_BYTES.get(str(type_name).strip().lower(), 2.0)
+
+
+def format_vram_estimate_text(used_gb: float, budget_gb: float) -> str:
+    return f"~{used_gb:.1f} GB / {budget_gb:.1f} GB"
+
+
+def _runtime_from_config(config: dict[str, Any]) -> dict[str, Any]:
+    extra = list(config.get("extra_args") or [])
+    ctk = get_flag_value(extra, ["-ctk", "--cache-type-k"], "f16") or "f16"
+    ctv = get_flag_value(extra, ["-ctv", "--cache-type-v"], ctk) or ctk
+    ts = get_flag_value(extra, ["-ts", "--tensor-split"])
+    fit = get_flag_value(extra, ["-fit", "--fit"])
+    fit_on = (fit or "").lower() in {"on", "1", "true"}
+    return {
+        "ctx": int(config.get("ctx") or 0),
+        "np": int(config.get("np") or 1),
+        "ctk": ctk,
+        "ctv": ctv,
+        "ts": ts,
+        "fit": fit_on,
+    }
+
+
+def _apply_overrides_to_runtime(runtime: dict[str, Any], overrides: dict[str, Any] | None) -> dict[str, Any]:
+    out = dict(runtime)
+    if not overrides:
+        return out
+    if overrides.get("ctx") is not None:
+        out["ctx"] = int(overrides["ctx"])
+    if overrides.get("np") is not None:
+        out["np"] = int(overrides["np"])
+    if overrides.get("ctk"):
+        out["ctk"] = str(overrides["ctk"])
+    if overrides.get("ctv"):
+        out["ctv"] = str(overrides["ctv"])
+    if "ts" in overrides:
+        out["ts"] = overrides["ts"]
+    if "fit" in overrides:
+        out["fit"] = bool(overrides["fit"])
+    return out
+
+
+def _budget_gb(spec: dict[str, Any], runtime: dict[str, Any]) -> float:
+    ts = runtime.get("ts")
+    fit = bool(runtime.get("fit"))
+    if ts:
+        parts = [p for p in str(ts).split(",") if p.strip()]
+        gpus = max(1, len(parts))
+    elif fit:
+        gpus = int(spec.get("gpus") or 2)
+    else:
+        # No tensor split and no --fit: treat as a single-GPU fit.
+        gpus = 1
+    if gpus >= 2:
+        return float(spec.get("vram_budget_gb") or VRAM_BUDGET_DUAL_GB)
+    return float(spec.get("vram_budget_single_gb") or VRAM_BUDGET_SINGLE_GB)
+
+
+def estimate_vram_gb(
+    config: dict[str, Any],
+    overrides: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Estimate total VRAM for a catalog config, optionally with launch overrides.
+
+    KV memory follows llama-server when -c/--ctx-size is set: that value is the
+    total KV pool. -np partitions or shares the same pool (--kv-unified) and
+    does not multiply KV size. A small per-slot compute buffer is added so
+    changing -np still moves the estimate slightly.
+    """
+    spec = dict(config.get("vram_estimate") or {})
+    runtime = _apply_overrides_to_runtime(_runtime_from_config(config), overrides)
+    ctx = max(0, int(runtime["ctx"]))
+    np_slots = max(1, int(runtime["np"]))
+    k_bytes = kv_elem_bytes(runtime["ctk"])
+    v_bytes = kv_elem_bytes(runtime["ctv"])
+    # Catalog kv figures are for f16 (2 bytes) on K and V combined; scale by mean elem size.
+    kv_scale = ((k_bytes + v_bytes) / 2.0) / 2.0
+    weights = float(spec.get("weights_vram_gb") or 0.0)
+    kv_per_1k = float(spec.get("kv_gb_per_1k_f16") or 0.0)
+    swa_f16 = float(spec.get("kv_swa_gb_f16") or 0.0)
+    swa_window = int(spec.get("kv_swa_window") or 0)
+    overhead = float(spec.get("overhead_gb") or 1.3)
+    kv_gb = kv_per_1k * (ctx / 1000.0) * kv_scale
+    if swa_f16:
+        frac = 1.0
+        if swa_window > 0:
+            frac = min(1.0, ctx / float(swa_window))
+        kv_gb += swa_f16 * kv_scale * frac
+    slot_overhead = 0.04 * max(0, np_slots - 1)
+    used = weights + kv_gb + overhead + slot_overhead
+    budget = _budget_gb(spec, runtime)
+    return {
+        "used_gb": used,
+        "budget_gb": budget,
+        "weights_gb": weights,
+        "kv_gb": kv_gb,
+        "overhead_gb": overhead + slot_overhead,
+        "text": format_vram_estimate_text(used, budget),
+        "ctx": ctx,
+        "np": np_slots,
+        "ctk": runtime["ctk"],
+        "ctv": runtime["ctv"],
+        "basis": spec.get("basis") or "",
+    }
+
+
 def gpu_status() -> list[dict[str, str]]:
     exe = shutil.which("nvidia-smi")
     if not exe:
@@ -501,9 +637,12 @@ def format_gpu_status(rows: list[dict[str, str]] | None = None) -> str:
         return "nvidia-smi not available"
     lines = []
     for row in rows:
+        used_gb = mib_to_gb(row["memory_used_mib"])
+        total_gb = mib_to_gb(row["memory_total_mib"])
+        free_gb = mib_to_gb(row["memory_free_mib"])
         lines.append(
-            f"CUDA{row['index']} {row['name']}: {row['memory_used_mib']}/{row['memory_total_mib']} MiB "
-            f"({row['memory_free_mib']} free), util {row['util_pct']}%, "
+            f"CUDA{row['index']} {row['name']}: {used_gb:.1f}/{total_gb:.1f} GB "
+            f"({free_gb:.1f} free), util {row['util_pct']}%, "
             f"{row['temp_c']} C, {row['power_w']} W"
         )
     return "\n".join(lines)

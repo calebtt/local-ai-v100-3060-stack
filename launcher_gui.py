@@ -60,9 +60,10 @@ PARAM_FIELDS = (
     ("kv", "KV cache"),
     ("output", "Output cap"),
     ("moe", "MoE CPU offload"),
+    ("est_vram", "Est. VRAM"),
 )
 UNLOCKABLE_PARAMS = {"ctx", "thinking", "budget", "port", "np", "split", "kv"}
-READONLY_PARAMS = {"output", "moe"}
+READONLY_PARAMS = {"output", "moe", "est_vram"}
 
 _VALUED_FLAGS = {
     "-ts",
@@ -255,6 +256,7 @@ def summarize_launch_params(config: dict[str, Any]) -> dict[str, str]:
         "kv": _format_kv(values, flags),
         "output": output_text,
         "moe": _format_moe(values, overrides),
+        "est_vram": stacklib.estimate_vram_gb(config)["text"],
     }
 
 
@@ -629,6 +631,29 @@ class LauncherApp:
         if plan["mmproj"]:
             lines.append(f"mmproj: {'OK' if mm_ok else 'MISSING'}")
         self._set_text(self.preview, "\n".join(lines))
+        self._update_est_vram(config)
+
+    def _update_est_vram(self, config: dict[str, Any] | None) -> None:
+        entry = self._param_entries.get("est_vram")
+        if entry is None:
+            return
+        if not config:
+            entry.set_text("")
+            return
+        overrides = None
+        if getattr(self, "unlock_btn", None) is not None and self.unlock_btn.get_active():
+            try:
+                overrides = stacklib.parse_param_overrides(self._read_param_fields())
+            except ValueError:
+                overrides = None
+        est = stacklib.estimate_vram_gb(config, overrides=overrides)
+        self._filling_params = True
+        try:
+            entry.set_text(est["text"])
+        finally:
+            self._filling_params = False
+        entry.set_sensitive(False)
+        entry.set_editable(False)
 
     def _read_param_fields(self) -> dict[str, str]:
         return {key: entry.get_text() for key, entry in self._param_entries.items()}
@@ -651,7 +676,7 @@ class LauncherApp:
         if getattr(self, "reset_btn", None) is not None:
             self.reset_btn.set_sensitive(unlocked)
         for key, entry in self._param_entries.items():
-            can_edit = unlocked and key in UNLOCKABLE_PARAMS
+            can_edit = unlocked and key in UNLOCKABLE_PARAMS and key not in READONLY_PARAMS
             entry.set_sensitive(can_edit)
             entry.set_editable(can_edit)
 
