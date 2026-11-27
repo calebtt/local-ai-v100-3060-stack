@@ -439,6 +439,7 @@ def build_command(
 
     env = {"CUDA_DEVICE_ORDER": "PCI_BUS_ID"}
     env.update(config.get("env") or {})
+    env["CUDA_DEVICE_ORDER"] = env.get("CUDA_DEVICE_ORDER") or "PCI_BUS_ID"
 
     return {
         "cmd": cmd,
@@ -464,7 +465,9 @@ def build_command(
 MIB_PER_GB = 1024.0
 GIB_BYTES = 1024 ** 3
 VRAM_BUDGET_DUAL_GB = 28.0   # RTX 3060 12 GB + Tesla V100 16 GB
-VRAM_BUDGET_SINGLE_GB = 16.0
+VRAM_BUDGET_SINGLE_GB = 16.0  # Tesla V100 (physical GPU 1 under PCI_BUS_ID)
+VRAM_GPU0_GB = 12.0           # RTX 3060 (physical GPU 0 under PCI_BUS_ID)
+VRAM_GPU1_GB = 16.0           # Tesla V100 (physical GPU 1 under PCI_BUS_ID)
 
 # Element size relative to the catalog kv_gb_per_1k_f16 figure (which assumes 2-byte f16/bf16).
 KV_ELEM_BYTES = {
@@ -553,7 +556,73 @@ def _apply_overrides_to_runtime(runtime: dict[str, Any], overrides: dict[str, An
     return out
 
 
-def _budget_gb(spec: dict[str, Any], runtime: dict[str, Any]) -> float:
+def parse_cuda_visible_devices(env: dict[str, Any] | None) -> list[int] | None:
+    """Return physical GPU indices in logical order, or None if unset/unparsed.
+
+    Under CUDA_DEVICE_ORDER=PCI_BUS_ID on this catalog, index 0 is the 12 GB
+    RTX 3060 and index 1 is the 16 GB Tesla V100. None means both cards are
+    visible in that order. An explicit list such as [1] or [1, 0] remaps
+    logical CUDA0/CUDA1, -ts, -mg, and -ot targets.
+    """
+    if not env or "CUDA_VISIBLE_DEVICES" not in env:
+        return None
+    raw = env.get("CUDA_VISIBLE_DEVICES")
+    if raw is None or str(raw).strip() == "":
+        return None
+    out: list[int] = []
+    for part in str(raw).split(","):
+        part = part.strip()
+        if not part:
+            continue
+        if re.fullmatch(r"\d+", part):
+            out.append(int(part))
+        else:
+            return None
+    return out or None
+
+
+def compose_launch_env(
+    plan_env: dict[str, Any] | None,
+    inherited: dict[str, str] | None = None,
+) -> dict[str, str]:
+    """Build the process environment for llama-server.
+
+    Always exports CUDA_DEVICE_ORDER=PCI_BUS_ID (unless the catalog overrides
+    it). An inherited CUDA_VISIBLE_DEVICES is dropped unless the catalog set
+    it, because a leftover 0, 1, or 1,0 silently remaps logical GPU ids and
+    would invert -ts / -mg / -ot.
+    """
+    env = dict(inherited if inherited is not None else os.environ)
+    plan_env = {str(k): str(v) for k, v in dict(plan_env or {}).items()}
+    if "CUDA_VISIBLE_DEVICES" not in plan_env:
+        env.pop("CUDA_VISIBLE_DEVICES", None)
+    env.update(plan_env)
+    env["CUDA_DEVICE_ORDER"] = plan_env.get("CUDA_DEVICE_ORDER") or "PCI_BUS_ID"
+    return env
+
+
+def format_launch_env_prefix(plan_env: dict[str, Any] | None) -> str:
+    plan_env = dict(plan_env or {})
+    parts = [f"CUDA_DEVICE_ORDER={plan_env.get('CUDA_DEVICE_ORDER') or 'PCI_BUS_ID'}"]
+    if "CUDA_VISIBLE_DEVICES" in plan_env:
+        parts.append(f"CUDA_VISIBLE_DEVICES={plan_env['CUDA_VISIBLE_DEVICES']}")
+    return " ".join(parts)
+
+
+def _budget_gb(
+    spec: dict[str, Any],
+    runtime: dict[str, Any],
+    env: dict[str, Any] | None = None,
+) -> float:
+    visible = parse_cuda_visible_devices(env)
+    # A single visible device wins over -ts length: the other card is hidden.
+    if visible is not None and len(visible) == 1:
+        idx = visible[0]
+        if idx == 0:
+            return float(spec.get("vram_budget_3060_gb") or VRAM_GPU0_GB)
+        if idx == 1:
+            return float(spec.get("vram_budget_single_gb") or VRAM_GPU1_GB)
+        return float(spec.get("vram_budget_single_gb") or VRAM_BUDGET_SINGLE_GB)
     ts = runtime.get("ts")
     fit = bool(runtime.get("fit"))
     if ts:
@@ -601,7 +670,7 @@ def estimate_vram_gb(
         kv_gb += swa_f16 * kv_scale * frac
     slot_overhead = 0.04 * max(0, np_slots - 1)
     used = weights + kv_gb + overhead + slot_overhead
-    budget = _budget_gb(spec, runtime)
+    budget = _budget_gb(spec, runtime, config.get("env"))
     return {
         "used_gb": used,
         "budget_gb": budget,
@@ -824,8 +893,7 @@ def launch_server(plan: dict[str, Any], state_dir: str, log_name: str, dry_run: 
     os.makedirs(state_dir, exist_ok=True)
     log_path = os.path.join(state_dir, log_name)
     pid_path = os.path.join(state_dir, Path(log_name).with_suffix(".pid").name)
-    env = os.environ.copy()
-    env.update(plan["env"])
+    env = compose_launch_env(plan.get("env"), inherited=os.environ)
     with open(log_path, "ab") as log_fh:
         log_fh.write(f"Command: {plan['quoted']}\n".encode())
         proc = subprocess.Popen(

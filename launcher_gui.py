@@ -624,7 +624,7 @@ class LauncherApp:
         self._set_text(self.notes, launch_notes)
         self.backend_status.set_text("binary OK" if bin_ok else "binary missing")
         lines = [
-            f"CUDA_DEVICE_ORDER={plan['env'].get('CUDA_DEVICE_ORDER', 'PCI_BUS_ID')} \\",
+            f"{stacklib.format_launch_env_prefix(plan['env'])} \\",
             f"  {plan['quoted']}",
             "",
             f"binary: {'OK' if bin_ok else 'MISSING'}",

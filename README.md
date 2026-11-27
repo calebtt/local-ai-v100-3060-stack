@@ -17,7 +17,7 @@ These configs were tuned on the following machine. Other hardware may need diffe
 | System RAM | 128 GB DDR5 (about 125.6 GiB usable) |
 | CUDA0 | NVIDIA GeForce RTX 3060 12 GB |
 | CUDA1 | NVIDIA Tesla V100-SXM2-16GB |
-| Device order | `CUDA_DEVICE_ORDER=PCI_BUS_ID` (required so `-ts` is not inverted) |
+| Device order | `CUDA_DEVICE_ORDER=PCI_BUS_ID` (required so `-ts` is not inverted). Leave `CUDA_VISIBLE_DEVICES` unset unless a config pins one card; a leftover `0`, `1`, or `1,0` remaps logical GPU ids. |
 | Driver | Proprietary NVIDIA driver for Volta, for example `nvidia-driver-580`. The open kernel module does not support the V100. |
 | OS / CUDA (tested) | Ubuntu 24.04 LTS, CUDA toolkit 12.0, driver 580.x |
 

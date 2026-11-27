@@ -98,7 +98,7 @@ def main() -> int:
     print(f"URL:      {plan['url']}/v1")
     print(f"Thinking: {config.get('thinking', 'on')}")
     print("Command:")
-    print(f"  CUDA_DEVICE_ORDER={plan['env'].get('CUDA_DEVICE_ORDER', 'PCI_BUS_ID')} {plan['quoted']}")
+    print(f"  {stacklib.format_launch_env_prefix(plan['env'])} {plan['quoted']}")
 
     if args.stop:
         port = args.port or plan["port"]

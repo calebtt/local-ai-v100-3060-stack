@@ -6,7 +6,7 @@
     "cuda0": "NVIDIA GeForce RTX 3060 12 GB",
     "cuda1": "NVIDIA Tesla V100-SXM2-16GB",
     "device_order": "PCI_BUS_ID",
-    "device_order_note": "Export CUDA_DEVICE_ORDER=PCI_BUS_ID so CUDA0 is the 3060 and CUDA1 is the V100. Without it, tensor splits are inverted. -sm row fails on this mixed Volta+Ampere pair.",
+    "device_order_note": "Export CUDA_DEVICE_ORDER=PCI_BUS_ID so CUDA0 is the 3060 and CUDA1 is the V100. Without it, tensor splits are inverted. -sm row fails on this mixed Volta+Ampere pair. Also leave CUDA_VISIBLE_DEVICES unset unless a config pins a single card (a leftover 0, 1, or 1,0 remaps logical CUDA0/CUDA1 and inverts -ts, -mg, and -ot).",
     "driver_note": "Volta (V100) needs the proprietary NVIDIA driver (for example nvidia-driver-580). The open kernel module does not support Volta.",
     "os_tested": "Ubuntu 24.04 LTS, CUDA toolkit 12.0, driver 580.x"
   },
@@ -2014,7 +2014,7 @@
         "--reasoning-max-tokens-floor",
         "8192"
       ],
-      "notes": "Requires the PrismML backend. Native context is 262144; default is 131072 with q8_0 KV so it fits comfortably on a single 16 GB GPU (optional -ts for both cards). Thinking on at xhigh.",
+      "notes": "Requires the PrismML backend. Native context is 262144; default is 131072 with q8_0 KV so it fits comfortably on the 16 GB V100. CUDA_VISIBLE_DEVICES=1 (with PCI_BUS_ID) hides the 3060 so -mg 0 is the V100; a leftover unset would either auto-split across both cards or land ~10.8 GB on the 12 GB 3060. Optional -ts for both cards requires clearing CUDA_VISIBLE_DEVICES first. Thinking on at xhigh.",
       "opencode": {
         "include_in_opencode": true,
         "provider_id": "llamacpp-bonsai",
@@ -2036,10 +2036,11 @@
       "output_limit": 65536,
       "host": "127.0.0.1",
       "env": {
-        "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
+        "CUDA_DEVICE_ORDER": "PCI_BUS_ID",
+        "CUDA_VISIBLE_DEVICES": "1"
       },
       "thinking": "on",
-      "launch_notes": "Ternary Bonsai 2.5 27B PTQ1 via the PrismML llama.cpp fork (required). Interactive, thinking on at xhigh. The GGUF native context is 262144; the catalog default is 131072 with q8_0 KV and flash-attn on (PrismML supports -ctk/-ctv q8_0 and -fa on). Estimated VRAM at this default is about 10.8 GB, so it fits cleanly on a 16 GB V100 or on the 28 GB 3060+V100 pair. Optional tensor split can be added at launch time. 256k (the native max) is estimated at about 15.1 GB and is tight on a single 16 GB card. This is a specialty model, not the everyday chat default.\n\nIt has not been llama-bench'd or chat-timed on the RTX 3060 + Tesla V100 pair. Existing Bonsai notes on this machine are from a different effort (Android / Pixel 7 and an x86 CPU sanity check) and are not speeds for this GPU setup. Treat performance as unknown until someone runs a bench here.",
+      "launch_notes": "Ternary Bonsai 2.5 27B PTQ1 via the PrismML llama.cpp fork (required). Interactive, thinking on at xhigh. The GGUF native context is 262144; the catalog default is 131072 with q8_0 KV and flash-attn on (PrismML supports -ctk/-ctv q8_0 and -fa on). Estimated VRAM at this default is about 10.8 GB, which is comfortable on the 16 GB V100 but tight on the 12 GB 3060. The catalog therefore sets CUDA_VISIBLE_DEVICES=1 with CUDA_DEVICE_ORDER=PCI_BUS_ID, so the only visible card is the V100 and -mg 0 refers to that card (not the 3060). To use both GPUs, clear CUDA_VISIBLE_DEVICES and add a tensor split at launch time. 256k (the native max) is estimated at about 15.1 GB and is tight on a single 16 GB card. This is a specialty model, not the everyday chat default.\n\nIt has not been llama-bench'd or chat-timed on the RTX 3060 + Tesla V100 pair. Existing Bonsai notes on this machine are from a different effort (Android / Pixel 7 and an x86 CPU sanity check) and are not speeds for this GPU setup. Treat performance as unknown until someone runs a bench here.",
       "vram_estimate": {
         "gpus": 1,
         "vram_budget_gb": 28.0,
@@ -2048,7 +2049,7 @@
         "kv_gb_per_1k_f16": 0.061035,
         "kv_swa_gb_f16": 0,
         "overhead_gb": 1.0,
-        "basis": "Ternary Bonsai 2.5 27B PTQ1 5.58 GB file (Qwen3.5 hybrid, 16 full-attn layers like the 27B dense models). Native context 262144. Default catalog context is 131072 with q8_0 KV and no -ts (single-GPU budget 16 GB, estimate ~10.8 GB). Not measured on the 3060+V100; estimate from file size + KV + overhead."
+        "basis": "Ternary Bonsai 2.5 27B PTQ1 5.58 GB file (Qwen3.5 hybrid, 16 full-attn layers like the 27B dense models). Native context 262144. Default catalog context is 131072 with q8_0 KV, no -ts, and CUDA_VISIBLE_DEVICES=1 (single-GPU V100 budget 16 GB, estimate ~10.8 GB). Not measured on the 3060+V100; estimate from file size + KV + overhead."
       },
       "modalities": {
         "input": [
