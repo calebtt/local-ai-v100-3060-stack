@@ -31,8 +31,8 @@ POLL_MS = 2500
 class LauncherApp:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
-        self.root.title("Local AI launcher — 3060 + V100")
-        self.root.minsize(980, 720)
+        self.root.title("Local AI launcher - 3060 + V100")
+        self.root.minsize(980, 820)
         self.catalog = stacklib.load_catalog()
         try:
             self.paths = stacklib.load_local_paths()
@@ -109,15 +109,25 @@ class LauncherApp:
         self.backend_status = ttk.Label(backend_row, text="")
         self.backend_status.pack(side="left")
 
+        notes = ttk.LabelFrame(right, text="Launch Notes", padding=8)
+        notes.pack(fill="both", expand=True, pady=(8, 0))
+        notes_inner = ttk.Frame(notes)
+        notes_inner.pack(fill="both", expand=True)
+        self.notes = tk.Text(notes_inner, height=12, wrap="word", font=("Cantarell", 10), cursor="arrow")
+        notes_scroll = ttk.Scrollbar(notes_inner, orient="vertical", command=self.notes.yview)
+        self.notes.configure(yscrollcommand=notes_scroll.set, state="disabled")
+        self.notes.pack(side="left", fill="both", expand=True)
+        notes_scroll.pack(side="right", fill="y")
+
         preview = ttk.LabelFrame(right, text="Command preview", padding=8)
         preview.pack(fill="both", expand=False, pady=(8, 0))
-        self.preview = tk.Text(preview, height=7, wrap="word", font=("Monospace", 9))
+        self.preview = tk.Text(preview, height=5, wrap="word", font=("Monospace", 9))
         self.preview.pack(fill="both", expand=True)
         self.preview.configure(state="disabled")
 
         status = ttk.LabelFrame(right, text="Live GPU / server status", padding=8)
-        status.pack(fill="both", expand=True, pady=(8, 0))
-        self.status = tk.Text(status, height=8, wrap="word", font=("Monospace", 9))
+        status.pack(fill="x", expand=False, pady=(8, 0))
+        self.status = tk.Text(status, height=6, wrap="word", font=("Monospace", 9))
         self.status.pack(fill="both", expand=True)
         self.status.configure(state="disabled")
 
@@ -125,8 +135,8 @@ class LauncherApp:
         buttons.pack(fill="x", pady=(10, 0))
         ttk.Button(buttons, text="Launch selected", command=self._launch).pack(side="left", padx=4)
         ttk.Button(buttons, text="Stop active server", command=self._stop).pack(side="left", padx=4)
-        ttk.Button(buttons, text="Sync OpenCode profiles…", command=self._sync_opencode).pack(side="left", padx=4)
-        ttk.Button(buttons, text="Build backend…", command=self._build_backend).pack(side="left", padx=4)
+        ttk.Button(buttons, text="Sync OpenCode profiles", command=self._sync_opencode).pack(side="left", padx=4)
+        ttk.Button(buttons, text="Build backend", command=self._build_backend).pack(side="left", padx=4)
         ttk.Button(buttons, text="Refresh status", command=self._poll_status).pack(side="right", padx=4)
 
         self.footer = ttk.Label(outer, text="", style="Status.TLabel")
@@ -175,6 +185,8 @@ class LauncherApp:
     def _on_config_change(self) -> None:
         config = self._selected_config()
         if not config:
+            if hasattr(self, "notes"):
+                self._set_text(self.notes, "Select a configuration to see launch notes.")
             return
         backends = list(config["compatible_backends"])
         self.backend_combo["values"] = backends
@@ -209,6 +221,10 @@ class LauncherApp:
                 f"{config.get('notes') or ''}"
             )
         )
+        launch_notes = (config.get("launch_notes") or config.get("notes") or "").strip()
+        if not launch_notes:
+            launch_notes = "No launch notes are available for this configuration."
+        self._set_text(self.notes, launch_notes)
         self.backend_status.configure(text="binary OK" if bin_ok else "binary missing")
         lines = [
             f"CUDA_DEVICE_ORDER={plan['env'].get('CUDA_DEVICE_ORDER', 'PCI_BUS_ID')} \\",
@@ -339,7 +355,7 @@ class LauncherApp:
         log_path = ROOT / "logs" / f"build-{backend_id}.log"
         log_path.parent.mkdir(parents=True, exist_ok=True)
         self._building = True
-        self.footer.configure(text=f"Building {backend_id}… log: {log_path}")
+        self.footer.configure(text=f"Building {backend_id}... log: {log_path}")
 
         def worker() -> None:
             with log_path.open("w", encoding="utf-8") as log_fh:
