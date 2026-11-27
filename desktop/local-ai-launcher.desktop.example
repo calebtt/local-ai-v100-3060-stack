@@ -2,8 +2,8 @@
 Type=Application
 Name=Local AI Launcher
 Comment=Choose a model configuration and llama.cpp backend, start or stop the server, and sync OpenCode profiles
-Exec=python3 /path/to/local-ai-v100-3060-stack/launcher_gui.py
+Exec=/usr/bin/python3 /path/to/local-ai-v100-3060-stack/launcher_gui.py
 Path=/path/to/local-ai-v100-3060-stack
 Icon=utilities-terminal
 Terminal=false
-Categories=Utility;
+Categories=Development;Utility;

@@ -101,20 +101,25 @@ The file [opencode/opencode.jsonc.example](opencode/opencode.jsonc.example) is a
 ## Graphical launcher
 
 ```bash
-python3 launcher_gui.py
+/usr/bin/python3 launcher_gui.py
 ```
 
-The GUI uses the tkinter library that ships with Python — no extra pip packages. You can:
+The GUI is a native GTK 3 app. On Ubuntu/Debian Desktop, run it with the system interpreter (`/usr/bin/python3`). That Python already has `python3-gi` and `gir1.2-gtk-3.0` (preinstalled on Ubuntu Desktop) and uses the desktop's crisp antialiased system font. A conda or miniforge interpreter usually lacks those bindings and falls back to harder-to-read X11 bitmap fonts.
+
+Labels, buttons, and the Launch Notes panel use the default proportional UI font. The Command Preview and GPU / Server Status views use the standard system monospace font (`font-family: monospace` only; font size is not overridden).
+
+You can:
 
 - filter configurations by Interactive / Batch
 - pick any compatible llama.cpp backend and see whether its binary exists
+- read Launch Notes for the selected config
 - preview the exact command, port, and context
 - watch a live `nvidia-smi` readout and any running `llama-server` PID/port
 - launch or stop a server
-- dry-run OpenCode profile sync and apply it after confirmation
+- dry-run OpenCode profile sync in a scrollable dialog and apply it after confirmation
 - build a missing backend into `builds/`
 
-A desktop entry template is in [desktop/local-ai-launcher.desktop.example](desktop/local-ai-launcher.desktop.example).
+A desktop entry template is in [desktop/local-ai-launcher.desktop.example](desktop/local-ai-launcher.desktop.example). Point `Exec` at `/usr/bin/python3` (or another Python that has GTK 3 bindings).
 
 ## Related single-model repos
 

@@ -34,11 +34,30 @@ try:
 except Exception as exc:
     print("FAIL: catalog/stacklib:", exc)
     raise SystemExit(1)
+def _gtk_ok():
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gtk  # noqa: F401
+    return True
+
+gtk_ok = False
 try:
-    import tkinter  # noqa: F401
-    print("OK:   tkinter available (graphical launcher)")
+    gtk_ok = _gtk_ok()
 except Exception:
-    print("WARN: tkinter not available; the GUI will not start")
+    gtk_ok = False
+if gtk_ok:
+    print(f"OK:   GTK 3 available in {sys.executable} (graphical launcher)")
+else:
+    # A conda/miniforge python3 often lacks typelibs; Ubuntu Desktop has them on /usr/bin/python3.
+    import subprocess
+    probe = subprocess.run(
+        ["/usr/bin/python3", "-c", "import gi; gi.require_version('Gtk','3.0'); from gi.repository import Gtk"],
+        capture_output=True,
+    )
+    if probe.returncode == 0:
+        print("WARN: GTK 3 is not available in this python3; use /usr/bin/python3 for the GUI (python3-gi / gir1.2-gtk-3.0)")
+    else:
+        print("WARN: GTK 3 not available; install python3-gi and gir1.2-gtk-3.0 and run the GUI with /usr/bin/python3")
 try:
     paths = stacklib.load_local_paths(root)
 except FileNotFoundError as exc:

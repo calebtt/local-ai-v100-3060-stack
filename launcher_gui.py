@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Graphical launcher for catalog model configurations and llama.cpp backends."""
+"""Graphical launcher for catalog model configurations and llama.cpp backends.
+
+This is a native GTK 3 app. On Ubuntu/Debian Desktop, run it with the system
+interpreter (/usr/bin/python3), which already has python3-gi and gir1.2-gtk-3.0.
+A conda or miniforge Python usually lacks those bindings and a crisp Xft font.
+"""
 from __future__ import annotations
 
 import os
@@ -15,164 +20,263 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import stacklib  # noqa: E402
 
 try:
-    import tkinter as tk
-    from tkinter import messagebox, ttk
+    import gi
+
+    gi.require_version("Gtk", "3.0")
+    gi.require_version("Gdk", "3.0")
+    from gi.repository import Gdk, GLib, Gtk, Pango
 except Exception as exc:  # pragma: no cover - imported for the helpful error
     raise SystemExit(
-        "tkinter is required for the graphical launcher. "
-        "On Debian/Ubuntu install python3-tk. "
+        "GTK 3 is required for the graphical launcher. "
+        "On Debian/Ubuntu install python3-gi and gir1.2-gtk-3.0 "
+        "(preinstalled on Ubuntu Desktop) and run this with /usr/bin/python3. "
         f"Import error: {exc}"
     ) from exc
 
 
 POLL_MS = 2500
 
+# Family only - do not set font-size. Labels, buttons, and Launch Notes use
+# the desktop's default UI font; preview and status use system monospace.
+MONO_CSS = b"""
+textview.mono,
+textview.mono text {
+  font-family: monospace;
+}
+"""
+
 
 class LauncherApp:
-    def __init__(self, root: tk.Tk) -> None:
-        self.root = root
-        self.root.title("Local AI launcher - 3060 + V100")
-        self.root.minsize(980, 820)
+    def __init__(self) -> None:
+        self.window = Gtk.Window(title="Local AI launcher - 3060 + V100")
+        self.window.set_default_size(980, 820)
+        self.window.connect("destroy", self._on_destroy)
+
         self.catalog = stacklib.load_catalog()
         try:
             self.paths = stacklib.load_local_paths()
         except FileNotFoundError as exc:
-            messagebox.showerror("Missing local paths", str(exc))
+            self._message("Missing local paths", str(exc), typ=Gtk.MessageType.ERROR)
             raise SystemExit(1) from exc
+
         self.configs = list(self.catalog["configs"])
-        self.filter_var = tk.StringVar(value="All")
-        self.config_var = tk.StringVar()
-        self.backend_var = tk.StringVar()
+        self._filter = "All"
+        self._id_by_index: list[str] = []
         self._building = False
         self._build_proc: subprocess.Popen | None = None
-        self._setup_style()
+        self._poll_source = 0
+        self._filling_combo = False
+
+        self._apply_css()
         self._build_ui()
         self._apply_filter()
         self._select_first()
-        self._poll_status()
+        self._update_status()
+        self._poll_source = GLib.timeout_add(POLL_MS, self._on_poll_tick)
 
-    def _setup_style(self) -> None:
-        style = ttk.Style()
-        if "clam" in style.theme_names():
-            style.theme_use("clam")
-        style.configure("TButton", padding=6)
-        style.configure("Header.TLabel", font=("Cantarell", 14, "bold"))
-        style.configure("Status.TLabel", font=("Monospace", 9))
+    def _on_destroy(self, *_args: Any) -> None:
+        if self._poll_source:
+            GLib.source_remove(self._poll_source)
+            self._poll_source = 0
+        Gtk.main_quit()
+
+    def _apply_css(self) -> None:
+        provider = Gtk.CssProvider()
+        provider.load_from_data(MONO_CSS)
+        screen = Gdk.Screen.get_default()
+        if screen is not None:
+            Gtk.StyleContext.add_provider_for_screen(
+                screen, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+            )
+
+    def _text_view(self, monospace: bool = False) -> Gtk.TextView:
+        view = Gtk.TextView()
+        view.set_editable(False)
+        view.set_cursor_visible(False)
+        view.set_wrap_mode(Gtk.WrapMode.WORD)
+        view.set_accepts_tab(False)
+        view.set_left_margin(6)
+        view.set_right_margin(6)
+        view.set_top_margin(6)
+        view.set_bottom_margin(6)
+        if monospace:
+            view.get_style_context().add_class("mono")
+        # Default system font otherwise. Pango is imported for GTK text views.
+        _ = Pango
+        return view
+
+    def _scrolled(self, child: Gtk.Widget, min_height: int | None = None) -> Gtk.ScrolledWindow:
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_shadow_type(Gtk.ShadowType.IN)
+        scroller.set_hexpand(True)
+        scroller.set_vexpand(True)
+        if min_height is not None:
+            scroller.set_min_content_height(min_height)
+        scroller.add(child)
+        return scroller
 
     def _build_ui(self) -> None:
-        pad = {"padx": 8, "pady": 6}
-        outer = ttk.Frame(self.root, padding=10)
-        outer.pack(fill="both", expand=True)
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        outer.set_border_width(12)
+        self.window.add(outer)
 
-        ttk.Label(outer, text="Local model launcher", style="Header.TLabel").pack(anchor="w")
-        ttk.Label(
-            outer,
-            text="Select a model configuration and a llama.cpp backend. "
-            "Interactive profiles keep thinking on.",
-        ).pack(anchor="w", pady=(0, 8))
+        title = Gtk.Label(xalign=0)
+        title.set_markup("<b>Local model launcher</b>")
+        outer.pack_start(title, False, False, 0)
 
-        body = ttk.Frame(outer)
-        body.pack(fill="both", expand=True)
+        subtitle = Gtk.Label(
+            label=(
+                "Select a model configuration and a llama.cpp backend. "
+                "Interactive profiles keep thinking on."
+            ),
+            xalign=0,
+        )
+        subtitle.set_line_wrap(True)
+        outer.pack_start(subtitle, False, False, 0)
 
-        left = ttk.Frame(body)
-        left.pack(side="left", fill="both", expand=False, padx=(0, 8))
-        filter_row = ttk.Frame(left)
-        filter_row.pack(fill="x")
-        ttk.Label(filter_row, text="Show:").pack(side="left")
+        body = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        outer.pack_start(body, True, True, 0)
+
+        left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        left.set_size_request(320, -1)
+        body.pack_start(left, False, True, 0)
+
+        filter_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        filter_row.pack_start(Gtk.Label(label="Show:", xalign=0), False, False, 0)
+        group: Gtk.RadioButton | None = None
         for label in ("All", "Interactive", "Batch"):
-            ttk.Radiobutton(
-                filter_row,
-                text=label,
-                value=label,
-                variable=self.filter_var,
-                command=self._apply_filter,
-            ).pack(side="left", padx=4)
+            btn = Gtk.RadioButton.new_with_label_from_widget(group, label)
+            if group is None:
+                group = btn
+            btn.connect("toggled", self._on_filter_toggled, label)
+            filter_row.pack_start(btn, False, False, 0)
+        left.pack_start(filter_row, False, False, 0)
 
-        self.listbox = tk.Listbox(left, width=42, height=22, exportselection=False)
-        self.listbox.pack(fill="both", expand=True, pady=(6, 0))
-        self.listbox.bind("<<ListboxSelect>>", lambda _e: self._on_config_change())
+        self.listbox = Gtk.ListBox()
+        self.listbox.set_selection_mode(Gtk.SelectionMode.SINGLE)
+        self.listbox.connect("row-selected", self._on_row_selected)
+        left.pack_start(self._scrolled(self.listbox), True, True, 0)
 
-        right = ttk.Frame(body)
-        right.pack(side="left", fill="both", expand=True)
+        right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        body.pack_start(right, True, True, 0)
 
-        details = ttk.LabelFrame(right, text="Configuration", padding=8)
-        details.pack(fill="x")
-        self.detail = ttk.Label(details, text="", justify="left", wraplength=620)
-        self.detail.pack(anchor="w")
+        details = Gtk.Frame(label="Configuration")
+        details_inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        details_inner.set_border_width(8)
+        details.add(details_inner)
+        self.detail = Gtk.Label(label="", xalign=0, yalign=0)
+        self.detail.set_line_wrap(True)
+        self.detail.set_selectable(True)
+        details_inner.pack_start(self.detail, False, False, 0)
 
-        backend_row = ttk.Frame(details)
-        backend_row.pack(fill="x", pady=(8, 0))
-        ttk.Label(backend_row, text="Backend:").pack(side="left")
-        self.backend_combo = ttk.Combobox(backend_row, textvariable=self.backend_var, state="readonly", width=36)
-        self.backend_combo.pack(side="left", padx=8)
-        self.backend_combo.bind("<<ComboboxSelected>>", lambda _e: self._refresh_preview())
-        self.backend_status = ttk.Label(backend_row, text="")
-        self.backend_status.pack(side="left")
+        backend_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        backend_row.pack_start(Gtk.Label(label="Backend:", xalign=0), False, False, 0)
+        self.backend_combo = Gtk.ComboBoxText()
+        self.backend_combo.set_hexpand(True)
+        self.backend_combo.connect("changed", self._on_backend_changed)
+        backend_row.pack_start(self.backend_combo, True, True, 0)
+        self.backend_status = Gtk.Label(label="", xalign=0)
+        backend_row.pack_start(self.backend_status, False, False, 0)
+        details_inner.pack_start(backend_row, False, False, 0)
+        right.pack_start(details, False, False, 0)
 
-        notes = ttk.LabelFrame(right, text="Launch Notes", padding=8)
-        notes.pack(fill="both", expand=True, pady=(8, 0))
-        notes_inner = ttk.Frame(notes)
-        notes_inner.pack(fill="both", expand=True)
-        self.notes = tk.Text(notes_inner, height=12, wrap="word", font=("Cantarell", 10), cursor="arrow")
-        notes_scroll = ttk.Scrollbar(notes_inner, orient="vertical", command=self.notes.yview)
-        self.notes.configure(yscrollcommand=notes_scroll.set, state="disabled")
-        self.notes.pack(side="left", fill="both", expand=True)
-        notes_scroll.pack(side="right", fill="y")
+        notes_frame = Gtk.Frame(label="Launch Notes")
+        notes_inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        notes_inner.set_border_width(6)
+        notes_frame.add(notes_inner)
+        self.notes = self._text_view(monospace=False)
+        notes_inner.pack_start(self._scrolled(self.notes, min_height=180), True, True, 0)
+        right.pack_start(notes_frame, True, True, 0)
 
-        preview = ttk.LabelFrame(right, text="Command preview", padding=8)
-        preview.pack(fill="both", expand=False, pady=(8, 0))
-        self.preview = tk.Text(preview, height=5, wrap="word", font=("Monospace", 9))
-        self.preview.pack(fill="both", expand=True)
-        self.preview.configure(state="disabled")
+        preview_frame = Gtk.Frame(label="Command Preview")
+        preview_inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        preview_inner.set_border_width(6)
+        preview_frame.add(preview_inner)
+        self.preview = self._text_view(monospace=True)
+        preview_inner.pack_start(self._scrolled(self.preview, min_height=90), False, False, 0)
+        right.pack_start(preview_frame, False, False, 0)
 
-        status = ttk.LabelFrame(right, text="Live GPU / server status", padding=8)
-        status.pack(fill="x", expand=False, pady=(8, 0))
-        self.status = tk.Text(status, height=6, wrap="word", font=("Monospace", 9))
-        self.status.pack(fill="both", expand=True)
-        self.status.configure(state="disabled")
+        status_frame = Gtk.Frame(label="Live GPU / Server Status")
+        status_inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        status_inner.set_border_width(6)
+        status_frame.add(status_inner)
+        self.status = self._text_view(monospace=True)
+        status_inner.pack_start(self._scrolled(self.status, min_height=110), False, False, 0)
+        right.pack_start(status_frame, False, False, 0)
 
-        buttons = ttk.Frame(outer)
-        buttons.pack(fill="x", pady=(10, 0))
-        ttk.Button(buttons, text="Launch selected", command=self._launch).pack(side="left", padx=4)
-        ttk.Button(buttons, text="Stop active server", command=self._stop).pack(side="left", padx=4)
-        ttk.Button(buttons, text="Sync OpenCode profiles", command=self._sync_opencode).pack(side="left", padx=4)
-        ttk.Button(buttons, text="Build backend", command=self._build_backend).pack(side="left", padx=4)
-        ttk.Button(buttons, text="Refresh status", command=self._poll_status).pack(side="right", padx=4)
+        buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        for label, handler in (
+            ("Launch Selected", self._launch),
+            ("Stop Active Server", self._stop),
+            ("Sync OpenCode Profiles...", self._sync_opencode),
+            ("Build Backend...", self._build_backend),
+        ):
+            btn = Gtk.Button(label=label)
+            btn.connect("clicked", lambda _b, h=handler: h())
+            buttons.pack_start(btn, False, False, 0)
+        refresh = Gtk.Button(label="Refresh Status")
+        refresh.connect("clicked", lambda _b: self._update_status())
+        buttons.pack_end(refresh, False, False, 0)
+        outer.pack_start(buttons, False, False, 0)
 
-        self.footer = ttk.Label(outer, text="", style="Status.TLabel")
-        self.footer.pack(fill="x", pady=(6, 0))
+        self.footer = Gtk.Label(label="", xalign=0)
+        self.footer.set_line_wrap(True)
+        self.footer.set_selectable(True)
+        outer.pack_start(self.footer, False, False, 0)
+
+    def _on_filter_toggled(self, button: Gtk.RadioButton, label: str) -> None:
+        if button.get_active() and label != self._filter:
+            self._filter = label
+            self._apply_filter()
+
+    def _on_row_selected(self, _box: Gtk.ListBox, _row: Gtk.ListBoxRow | None) -> None:
+        self._on_config_change()
+
+    def _on_backend_changed(self, _combo: Gtk.ComboBoxText) -> None:
+        if not self._filling_combo:
+            self._refresh_preview()
 
     def _visible_configs(self) -> list[dict[str, Any]]:
-        choice = self.filter_var.get()
-        if choice == "All":
+        if self._filter == "All":
             return list(self.configs)
-        return [c for c in self.configs if c["category"] == choice.lower()]
+        return [c for c in self.configs if c["category"] == self._filter.lower()]
 
     def _apply_filter(self) -> None:
         previous = self._selected_config_id()
-        self.listbox.delete(0, "end")
-        self._id_by_index: list[str] = []
+        for child in list(self.listbox.get_children()):
+            self.listbox.remove(child)
+        self._id_by_index = []
         for item in self._visible_configs():
             mark = "I" if item["category"] == "interactive" else "B"
-            self.listbox.insert("end", f"[{mark}] {item['name']}")
+            row = Gtk.ListBoxRow()
+            label = Gtk.Label(label=f"[{mark}] {item['name']}", xalign=0)
+            label.set_margin_start(6)
+            label.set_margin_end(6)
+            label.set_margin_top(6)
+            label.set_margin_bottom(6)
+            row.add(label)
+            self.listbox.add(row)
             self._id_by_index.append(item["id"])
+        self.listbox.show_all()
         if previous in self._id_by_index:
-            idx = self._id_by_index.index(previous)
-            self.listbox.selection_set(idx)
-            self.listbox.see(idx)
+            self.listbox.select_row(
+                self.listbox.get_row_at_index(self._id_by_index.index(previous))
+            )
         self._on_config_change()
 
     def _select_first(self) -> None:
-        if self.listbox.size():
-            self.listbox.selection_set(0)
+        row = self.listbox.get_row_at_index(0)
+        if row is not None:
+            self.listbox.select_row(row)
             self._on_config_change()
 
     def _selected_config_id(self) -> str | None:
-        sel = self.listbox.curselection()
-        if not sel:
+        row = self.listbox.get_selected_row()
+        if row is None:
             return None
-        idx = int(sel[0])
-        if 0 <= idx < len(getattr(self, "_id_by_index", [])):
+        idx = row.get_index()
+        if 0 <= idx < len(self._id_by_index):
             return self._id_by_index[idx]
         return None
 
@@ -185,23 +289,29 @@ class LauncherApp:
     def _on_config_change(self) -> None:
         config = self._selected_config()
         if not config:
-            if hasattr(self, "notes"):
-                self._set_text(self.notes, "Select a configuration to see launch notes.")
+            self._set_text(self.notes, "Select a configuration to see launch notes.")
             return
         backends = list(config["compatible_backends"])
-        self.backend_combo["values"] = backends
         default = config["default_backend"]
-        if default in backends:
-            self.backend_var.set(default)
-        elif backends:
-            self.backend_var.set(backends[0])
+        active = 0
+        self._filling_combo = True
+        try:
+            self.backend_combo.remove_all()
+            for i, backend_id in enumerate(backends):
+                self.backend_combo.append_text(backend_id)
+                if backend_id == default:
+                    active = i
+            if backends:
+                self.backend_combo.set_active(active)
+        finally:
+            self._filling_combo = False
         self._refresh_preview()
 
     def _current_plan(self) -> tuple[dict[str, Any], str, dict[str, Any]] | None:
         config = self._selected_config()
         if not config:
             return None
-        backend_id = self.backend_var.get() or config["default_backend"]
+        backend_id = self.backend_combo.get_active_text() or config["default_backend"]
         plan = stacklib.build_command(config, backend_id, self.paths)
         return config, backend_id, plan
 
@@ -213,19 +323,17 @@ class LauncherApp:
         bin_ok = plan["binary_status"]["executable"]
         model_ok = plan["model_status"]["exists"]
         mm_ok = plan["mmproj_status"]["exists"] if plan["mmproj_status"] else True
-        self.detail.configure(
-            text=(
-                f"{config['name']}\n"
-                f"id: {config['id']}    category: {config['category']}    thinking: {config.get('thinking', 'on')}\n"
-                f"port {plan['port']}    context {plan['ctx']}    slots {plan['np']}    {plan['url']}/v1\n"
-                f"{config.get('notes') or ''}"
-            )
+        self.detail.set_text(
+            f"{config['name']}\n"
+            f"id: {config['id']}    category: {config['category']}    thinking: {config.get('thinking', 'on')}\n"
+            f"port {plan['port']}    context {plan['ctx']}    slots {plan['np']}    {plan['url']}/v1\n"
+            f"{config.get('notes') or ''}"
         )
         launch_notes = (config.get("launch_notes") or config.get("notes") or "").strip()
         if not launch_notes:
             launch_notes = "No launch notes are available for this configuration."
         self._set_text(self.notes, launch_notes)
-        self.backend_status.configure(text="binary OK" if bin_ok else "binary missing")
+        self.backend_status.set_text("binary OK" if bin_ok else "binary missing")
         lines = [
             f"CUDA_DEVICE_ORDER={plan['env'].get('CUDA_DEVICE_ORDER', 'PCI_BUS_ID')} \\",
             f"  {plan['quoted']}",
@@ -237,13 +345,14 @@ class LauncherApp:
             lines.append(f"mmproj: {'OK' if mm_ok else 'MISSING'}")
         self._set_text(self.preview, "\n".join(lines))
 
-    def _set_text(self, widget: tk.Text, text: str) -> None:
-        widget.configure(state="normal")
-        widget.delete("1.0", "end")
-        widget.insert("1.0", text)
-        widget.configure(state="disabled")
+    def _set_text(self, view: Gtk.TextView, text: str) -> None:
+        view.get_buffer().set_text(text or "")
 
-    def _poll_status(self) -> None:
+    def _on_poll_tick(self) -> bool:
+        self._update_status()
+        return True
+
+    def _update_status(self) -> None:
         gpu = stacklib.format_gpu_status()
         servers = stacklib.format_running_servers()
         self._set_text(self.status, f"{gpu}\n\n{servers}")
@@ -255,8 +364,60 @@ class LauncherApp:
                 footer = f"Selected config's port {plan['port']} is already serving {plan['url']}/v1"
             elif stacklib.port_in_use(plan["port"], plan["host"]):
                 footer = f"Port {plan['port']} is in use."
-        self.footer.configure(text=footer)
-        self.root.after(POLL_MS, self._poll_status)
+        self.footer.set_text(footer)
+
+    def _message(self, title: str, message: str, typ: Gtk.MessageType = Gtk.MessageType.INFO) -> None:
+        parent = getattr(self, "window", None)
+        dialog = Gtk.MessageDialog(
+            transient_for=parent if isinstance(parent, Gtk.Window) else None,
+            flags=Gtk.DialogFlags.MODAL,
+            message_type=typ,
+            buttons=Gtk.ButtonsType.OK,
+            text=title,
+        )
+        dialog.format_secondary_text(message)
+        dialog.run()
+        dialog.destroy()
+
+    def _confirm(self, title: str, message: str) -> bool:
+        dialog = Gtk.MessageDialog(
+            transient_for=self.window,
+            flags=Gtk.DialogFlags.MODAL,
+            message_type=Gtk.MessageType.QUESTION,
+            buttons=Gtk.ButtonsType.YES_NO,
+            text=title,
+        )
+        dialog.format_secondary_text(message)
+        dialog.set_default_response(Gtk.ResponseType.NO)
+        response = dialog.run()
+        dialog.destroy()
+        return response == Gtk.ResponseType.YES
+
+    def _confirm_scroll(self, title: str, intro: str, body: str, action_label: str) -> bool:
+        dialog = Gtk.Dialog(
+            title=title,
+            transient_for=self.window,
+            flags=Gtk.DialogFlags.MODAL,
+        )
+        dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
+        dialog.add_button(action_label, Gtk.ResponseType.OK)
+        dialog.set_default_size(740, 500)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        content = dialog.get_content_area()
+        content.set_border_width(10)
+        content.set_spacing(8)
+        if intro:
+            lab = Gtk.Label(label=intro, xalign=0)
+            lab.set_line_wrap(True)
+            lab.set_max_width_chars(90)
+            content.pack_start(lab, False, False, 0)
+        view = self._text_view(monospace=True)
+        self._set_text(view, body)
+        content.pack_start(self._scrolled(view, min_height=320), True, True, 0)
+        dialog.show_all()
+        response = dialog.run()
+        dialog.destroy()
+        return response == Gtk.ResponseType.OK
 
     def _launch(self) -> None:
         current = self._current_plan()
@@ -264,21 +425,25 @@ class LauncherApp:
             return
         config, backend_id, plan = current
         if not plan["binary_status"]["executable"]:
-            if messagebox.askyesno(
+            if self._confirm(
                 "Backend binary missing",
                 f"The {backend_id} binary is not available. Build it now?",
             ):
                 self._build_backend()
             return
         if not plan["model_status"]["exists"]:
-            messagebox.showerror("Model missing", "The model file for this configuration was not found. Check .local-paths.json.")
+            self._message(
+                "Model missing",
+                "The model file for this configuration was not found. Check .local-paths.json.",
+                typ=Gtk.MessageType.ERROR,
+            )
             return
         if stacklib.health_ok(plan["url"]):
-            messagebox.showinfo("Already running", f"A server is already healthy at {plan['url']}")
+            self._message("Already running", f"A server is already healthy at {plan['url']}")
             return
         running = stacklib.running_servers()
         if running:
-            if not messagebox.askyesno(
+            if not self._confirm(
                 "Another server is running",
                 "Another llama-server is already running:\n"
                 + stacklib.format_running_servers(running)
@@ -290,8 +455,8 @@ class LauncherApp:
                     stacklib.stop_port(item["port"], dry_run=False)
         state_dir = self.paths.get("state_dir") or str(Path.home() / ".local/state/llamacpp")
         result = stacklib.launch_server(plan, state_dir, f"{config['id']}.log", dry_run=False)
-        messagebox.showinfo("Launch", result["message"])
-        self._poll_status()
+        self._message("Launch", result["message"])
+        self._update_status()
 
     def _stop(self) -> None:
         servers = stacklib.running_servers()
@@ -304,35 +469,36 @@ class LauncherApp:
         elif servers:
             port = servers[0].get("port")
         if port is None:
-            messagebox.showinfo("Stop", "No llama-server is running.")
+            self._message("Stop", "No llama-server is running.")
             return
-        if not messagebox.askyesno("Stop server", f"Stop the llama-server on port {port}?"):
+        if not self._confirm("Stop server", f"Stop the llama-server on port {port}?"):
             return
         result = stacklib.stop_port(port, dry_run=False)
-        messagebox.showinfo("Stop", result["message"])
-        self._poll_status()
+        self._message("Stop", result["message"])
+        self._update_status()
 
     def _sync_opencode(self) -> None:
         cmd = [sys.executable, str(ROOT / "scripts" / "sync-opencode.py"), "--dry-run", "--prune-stale"]
         try:
             out = subprocess.check_output(cmd, text=True, timeout=30)
         except subprocess.CalledProcessError as exc:
-            messagebox.showerror("OpenCode sync", exc.output or str(exc))
+            self._message("OpenCode sync", exc.output or str(exc), typ=Gtk.MessageType.ERROR)
             return
-        if not messagebox.askyesno(
-            "Sync OpenCode profiles",
-            "Dry-run plan (secrets redacted):\n\n"
-            + out
-            + "\n\nApply this to the live OpenCode config? A timestamped backup will be written first.",
+        if not self._confirm_scroll(
+            "Sync OpenCode Profiles",
+            "Dry-run plan (secrets redacted). Apply this to the live OpenCode "
+            "config? A timestamped backup will be written first.",
+            out,
+            "Apply",
         ):
             return
         apply_cmd = [sys.executable, str(ROOT / "scripts" / "sync-opencode.py"), "--apply", "--prune-stale"]
         try:
             applied = subprocess.check_output(apply_cmd, text=True, timeout=30)
         except subprocess.CalledProcessError as exc:
-            messagebox.showerror("OpenCode sync", exc.output or str(exc))
+            self._message("OpenCode sync", exc.output or str(exc), typ=Gtk.MessageType.ERROR)
             return
-        messagebox.showinfo("OpenCode sync", applied or "Applied.")
+        self._message("OpenCode sync", applied or "Applied.")
 
     def _build_backend(self) -> None:
         current = self._current_plan()
@@ -341,21 +507,22 @@ class LauncherApp:
         _config, backend_id, _plan = current
         script = ROOT / "scripts" / "build-backend.sh"
         if self._building:
-            messagebox.showinfo("Build", "A build is already running.")
+            self._message("Build", "A build is already running.")
             return
         preview = subprocess.check_output(["bash", str(script), "--dry-run", backend_id], text=True, timeout=30)
-        if not messagebox.askyesno(
-            "Build backend",
-            f"Build '{backend_id}' into this repo's builds/ directory?\n"
-            "This clones the pinned upstream commit if needed and can take several minutes.\n"
-            "Existing llama.cpp trees outside this repo are not touched.\n\n"
-            + preview,
+        if not self._confirm_scroll(
+            "Build Backend",
+            f"Build '{backend_id}' into this repo's builds/ directory? "
+            "This clones the pinned upstream commit if needed and can take several minutes. "
+            "Existing llama.cpp trees outside this repo are not touched.",
+            preview,
+            "Build",
         ):
             return
         log_path = ROOT / "logs" / f"build-{backend_id}.log"
         log_path.parent.mkdir(parents=True, exist_ok=True)
         self._building = True
-        self.footer.configure(text=f"Building {backend_id}... log: {log_path}")
+        self.footer.set_text(f"Building {backend_id}... log: {log_path}")
 
         def worker() -> None:
             with log_path.open("w", encoding="utf-8") as log_fh:
@@ -367,24 +534,31 @@ class LauncherApp:
                 )
                 self._build_proc = proc
                 code = proc.wait()
-            def done() -> None:
+
+            def done() -> bool:
                 self._building = False
                 self._build_proc = None
                 if code == 0:
-                    messagebox.showinfo("Build", f"Build finished for {backend_id}. See {log_path}")
+                    self._message("Build", f"Build finished for {backend_id}. See {log_path}")
                 else:
-                    messagebox.showerror("Build", f"Build failed for {backend_id} (exit {code}). See {log_path}")
+                    self._message(
+                        "Build",
+                        f"Build failed for {backend_id} (exit {code}). See {log_path}",
+                        typ=Gtk.MessageType.ERROR,
+                    )
                 self._refresh_preview()
-            self.root.after(0, done)
+                return False
+
+            GLib.idle_add(done)
 
         threading.Thread(target=worker, daemon=True).start()
 
 
 def main() -> int:
     os.chdir(ROOT)
-    root = tk.Tk()
-    LauncherApp(root)
-    root.mainloop()
+    app = LauncherApp()
+    app.window.show_all()
+    Gtk.main()
     return 0
 
 

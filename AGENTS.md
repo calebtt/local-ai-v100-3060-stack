@@ -33,7 +33,7 @@ python3 scripts/sync-opencode.py --dry-run --prune-stale
 ./scripts/build-backend.sh --dry-run kolibri
 ./scripts/check-prereqs.sh
 ./scripts/smoke-test.sh          # only checks an already-running server
-python3 launcher_gui.py
+/usr/bin/python3 launcher_gui.py
 ```
 
 ## Hardware reminder
