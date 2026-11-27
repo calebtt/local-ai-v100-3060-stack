@@ -65,7 +65,7 @@
           "name": "Qwen 27B Q4 (llama)",
           "tool_call": true,
           "limit": {
-            "context": 32768,
+            "context": 131072,
             "output": 65536
           },
           "modalities": {

@@ -49,7 +49,7 @@ Interactive configs keep model thinking **on** and use a 65536 OpenCode output c
 | `bolt-fast-128k` | 5010 | 128k | `v100mmq` |
 | `bolt-fast-np4` | 5010 | 16k, 4 slots | `v100mmq` |
 | `qwen27b-q6-128k` | 5009 | 128k | `v100mmq` |
-| `qwen27b-q4` | 5006 | 32k | `llama-baseline` |
+| `qwen27b-q4` | 5006 | 128k | `v100mmq` |
 | `qwen27b-q3` | 5004 | 256k | `llama-baseline` |
 | `qwen27b-q4-np4` | 5016 | 128k, 4 slots | `v100mmq` |
 | `inkling2-mini-q4` | 5013 | 28k + mmproj | `inkling2-colocate` |

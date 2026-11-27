@@ -421,21 +421,21 @@
       "id": "qwen27b-q4",
       "name": "Qwen 3.8 27B UD-Q4_K_XL (interactive)",
       "category": "interactive",
-      "default_backend": "llama-baseline",
+      "default_backend": "v100mmq",
       "compatible_backends": [
         "llama-baseline",
         "v100mmq"
       ],
       "model_key": "qwen27b-q4",
       "port": 5006,
-      "ctx": 32768,
+      "ctx": 131072,
       "np": 1,
       "alias": "qwen27b-regular-q4",
       "extra_args": [
-        "-fit",
-        "on",
+        "-ngl",
+        "99",
         "-ts",
-        "44,20",
+        "11,15",
         "-mg",
         "0",
         "-lm",
@@ -452,13 +452,13 @@
         "--chat-template-kwargs",
         "{\"reasoning_effort\":\"medium\"}"
       ],
-      "notes": "Everyday Q4 with --fit auto layout. Thinking on at medium. The llama-baseline tree is the default because this flag set was tuned there.",
+      "notes": "Everyday Q4 at 128k, all-GPU with -ts 11,15. Thinking on at medium. The old 32k / --fit / 44,20 flag set was a 3060+2060-era leftover.",
       "opencode": {
         "include_in_opencode": true,
         "provider_id": "llamacpp-qwen27b-regular",
         "model_id": "qwen27b-regular-q4",
         "display_name": "Qwen 27B Q4 (llama)",
-        "context": 32768,
+        "context": 131072,
         "output": 65536,
         "tool_call": true,
         "provider_name": "llama.cpp Qwen 27B Q4",
@@ -477,7 +477,7 @@
         "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
       },
       "thinking": "on",
-      "launch_notes": "Lighter everyday Qwen 3.8 27B (UD-Q4_K_XL) at 32k with --fit, thinking on at medium. Use this when you want Qwen and do not need the Q6 128k context. The default backend is the older llama-baseline tree because this --fit flag set was tuned there.\n\nA comparable all-GPU llama-bench of the same Q4 file on v100mmq (2026-11-24, -ts 11/15, depth 0) measured 760 prompt / 25.0 gen tok/s. That bench used a fixed split, not --fit, so treat it as the all-GPU ceiling rather than an exact match for this launcher. Q4 thinking-off labelling (v100mmq, 8 chunks) was about 18.1 labels/min; thinking-on was 3.72 labels/min because outputs grew from ~68 tokens to ~808.",
+      "launch_notes": "Lighter everyday Qwen 3.8 27B (UD-Q4_K_XL) at 128k, fully on GPU with -ts 11,15, thinking on at medium. Use this when you want Qwen at long context without the heavier Q6 file. The previous 32k default, --fit on, and -ts 44,20 were leftovers from the 3060+2060 era, when the 16.69 GB Q4 did not fit cleanly in about 18 GB of VRAM. On the 12 GB + 16 GB pair, 128k with q8_0 KV is estimated at about 22.6 GB / 28.0 GB. With CUDA_DEVICE_ORDER=PCI_BUS_ID and no CUDA_VISIBLE_DEVICES, 11,15 is V100-heavy and lands roughly 9.6 GB on the 3060 and 13.1 GB on the V100, with solid headroom on both. --fit is not used; this matches the all-GPU 11,15 layout of the Q6 128k and Q4 np4 configs. The default backend is v100mmq (llama-baseline remains selectable).\n\nAll-GPU llama-bench of the same Q4 file on v100mmq (2026-11-24, -ts 11/15, depth 0) measured 760 prompt / 25.0 gen tok/s. That bench now matches this launcher's split, but it is still a short-context (depth 0) figure, not a full 128k fill. Q4 thinking-off labelling (v100mmq, 8 chunks) was about 18.1 labels/min; thinking-on was 3.72 labels/min because outputs grew from ~68 tokens to ~808.",
       "vram_estimate": {
         "gpus": 2,
         "vram_budget_gb": 28.0,
@@ -486,7 +486,7 @@
         "kv_gb_per_1k_f16": 0.061035,
         "kv_swa_gb_f16": 0,
         "overhead_gb": 1.7,
-        "basis": "Qwen 3.8 27B UD-Q4_K_XL (16.69 GB file) with --fit, same 16 full-attn hybrid KV as Q6. No after-load server measurement at 32k; estimate from file size + KV + overhead."
+        "basis": "Qwen 3.8 27B UD-Q4_K_XL (16.69 GB file), all-GPU with -ts 11,15, same 16 full-attn hybrid KV as Q6. Default is now 128k with q8_0 KV. No after-load server measurement at 128k for this interactive profile; estimate from file size + KV + overhead."
       },
       "modalities": {
         "input": [
@@ -644,7 +644,7 @@
         "kv_gb_per_1k_f16": 0.061035,
         "kv_swa_gb_f16": 0,
         "overhead_gb": 1.8,
-        "basis": "Same Q4 27B weights as the 32k profile, 128k total KV pool split across 4 slots (llama-server -c is the total, not per slot). Estimate."
+        "basis": "Same Q4 27B weights as the 128k interactive profile, 128k total KV pool split across 4 slots (llama-server -c is the total, not per slot). Estimate."
       },
       "modalities": {
         "input": [
