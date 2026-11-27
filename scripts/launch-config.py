@@ -19,7 +19,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--dry-run", action="store_true", help="Print the command; do not start or stop a server")
     parser.add_argument("--launch", action="store_true", help="Start llama-server for the selected config")
     parser.add_argument("--stop", action="store_true", help="Stop the llama-server on this config's port (or --port)")
-    parser.add_argument("--port", type=int, help="Port override for --stop, or status lookup")
+    parser.add_argument("--port", type=int, help="Port override for launch, --stop, or status lookup")
+    parser.add_argument("--ctx", type=int, help="Override context size (-c) for launch or dry-run")
+    parser.add_argument("--np", type=int, help="Override parallel slots (-np) for launch or dry-run")
+    parser.add_argument("--ts", help="Override GPU tensor split (-ts), e.g. 11,16")
+    parser.add_argument("--reasoning-budget", type=int, help="Override --reasoning-budget for launch or dry-run")
     parser.add_argument("--list", action="store_true", help="List catalog configs and exit")
     parser.add_argument("--status", action="store_true", help="Show GPU and running llama-server status")
     return parser.parse_args()
@@ -67,7 +71,19 @@ def main() -> int:
         )
     stacklib.get_backend(catalog, backend_id)
     paths = stacklib.load_local_paths()
-    plan = stacklib.build_command(config, backend_id, paths)
+    overrides: dict = {}
+    if args.port is not None and not args.stop:
+        overrides["port"] = args.port
+    if args.ctx is not None:
+        overrides["ctx"] = args.ctx
+    if args.np is not None:
+        overrides["np"] = args.np
+    if args.ts:
+        overrides["ts"] = args.ts
+    if args.reasoning_budget is not None:
+        overrides["reasoning_budget"] = args.reasoning_budget
+        overrides["reasoning"] = "off" if args.reasoning_budget == 0 else "on"
+    plan = stacklib.build_command(config, backend_id, paths, overrides=overrides or None)
 
     print(f"Config:   {config['id']}  ({config['name']})")
     print(f"Category: {config['category']}")

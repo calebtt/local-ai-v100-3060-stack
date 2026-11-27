@@ -30,6 +30,7 @@ python3 scripts/launch-config.py --list
 python3 scripts/launch-config.py --config bolt-fast-128k --dry-run
 python3 scripts/launch-config.py --status
 python3 scripts/sync-opencode.py --dry-run --prune-stale
+python3 scripts/sync-opencode.py --set-default bolt-fast-128k --dry-run
 ./scripts/build-backend.sh --dry-run kolibri
 ./scripts/check-prereqs.sh
 ./scripts/smoke-test.sh          # only checks an already-running server

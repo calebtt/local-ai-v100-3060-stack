@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Sync llama.cpp provider blocks in an OpenCode config from catalog.json.
 
-Preserves existing apiKey values, model/small_model defaults, non-llama.cpp
-providers, and plugins. Never prints secret values.
+Preserves existing apiKey values, non-llama.cpp providers, and plugins.
+Does not change model/small_model unless --set-default is passed.
+Never prints secret values.
 """
 from __future__ import annotations
 
@@ -223,7 +224,8 @@ def plan_sync(
 
     result = copy.deepcopy(existing)
     result["provider"] = new_providers
-    # Never touch model / small_model / plugins / websearch / compaction.
+    # Do not touch model / small_model / plugins / websearch / compaction here.
+    # --set-default may adjust model and small_model after this plan is built.
     return {
         "result": result,
         "additions": additions,
@@ -231,6 +233,8 @@ def plan_sync(
         "stale": stale,
         "unchanged": unchanged,
         "prune_stale": prune_stale,
+        "default_model": None,
+        "default_skip": None,
     }
 
 
@@ -261,6 +265,16 @@ def render_plan(plan: dict[str, Any]) -> str:
     else:
         lines.append("Stale llama.cpp providers: none")
     lines.append(f"Unchanged llama.cpp providers: {len(plan['unchanged'])}")
+    if plan.get("default_skip"):
+        lines.append(plan["default_skip"])
+    elif plan.get("default_model"):
+        item = plan["default_model"]
+        old_model = item.get("old_model") or "(unset)"
+        old_small = item.get("old_small_model") or "(unset)"
+        lines.append(
+            f"Set default model and small_model to {item['value']} "
+            f"(was model={old_model}, small_model={old_small})"
+        )
     return "\n".join(lines)
 
 
@@ -283,6 +297,36 @@ def backup_file(src: Path, backups_dir: Path) -> Path:
     return dest
 
 
+def apply_set_default(plan: dict[str, Any], catalog: dict[str, Any], config_id: str) -> dict[str, Any]:
+    """Set model and small_model to provider_id/model_id when the config has an OpenCode profile."""
+    try:
+        config = stacklib.get_config(catalog, config_id)
+    except KeyError:
+        plan["default_skip"] = f"Unknown config id: {config_id}"
+        plan["default_error"] = True
+        return plan
+    meta = config.get("opencode") or {}
+    if not meta.get("include_in_opencode"):
+        plan["default_skip"] = (
+            f"Config '{config_id}' has no OpenCode profile "
+            "(batch-only or not included); not changing model or small_model."
+        )
+        return plan
+    provider_id = meta["provider_id"]
+    model_id = meta["model_id"]
+    value = f"{provider_id}/{model_id}"
+    result = plan["result"]
+    plan["default_model"] = {
+        "id": config_id,
+        "value": value,
+        "old_model": result.get("model"),
+        "old_small_model": result.get("small_model"),
+    }
+    result["model"] = value
+    result["small_model"] = value
+    return plan
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dry-run", action="store_true", help="Show the plan; do not write the live config")
@@ -290,6 +334,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--prune-stale", action="store_true", help="Remove llama.cpp providers that are not in the catalog")
     parser.add_argument("--write-example", action="store_true", help="Write the scrubbed opencode/opencode.jsonc.example")
     parser.add_argument("--target", help="Override path to opencode.jsonc")
+    parser.add_argument(
+        "--set-default",
+        metavar="CONFIG_ID",
+        help="Also set model and small_model to this config's provider/model (works with --dry-run and --apply)",
+    )
     return parser.parse_args()
 
 
@@ -326,8 +375,12 @@ def main() -> int:
 
     existing = load_jsonc(target)
     plan = plan_sync(existing, catalog, prune_stale=args.prune_stale)
+    if args.set_default:
+        plan = apply_set_default(plan, catalog, args.set_default)
     print(f"Target: {target}")
     print(render_plan(plan))
+    if plan.get("default_error"):
+        return 2
 
     if args.dry_run and not args.apply:
         print("Dry run; live OpenCode config was not modified.")

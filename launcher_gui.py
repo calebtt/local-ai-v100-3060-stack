@@ -53,6 +53,7 @@ textview.mono text {
 PARAM_FIELDS = (
     ("ctx", "Context size"),
     ("thinking", "Thinking"),
+    ("budget", "Thinking budget"),
     ("port", "Port"),
     ("np", "Parallel slots (-np)"),
     ("split", "GPU split (-ts)"),
@@ -60,6 +61,8 @@ PARAM_FIELDS = (
     ("output", "Output cap"),
     ("moe", "MoE CPU offload"),
 )
+UNLOCKABLE_PARAMS = {"ctx", "thinking", "budget", "port", "np", "split", "kv"}
+READONLY_PARAMS = {"output", "moe"}
 
 _VALUED_FLAGS = {
     "-ts",
@@ -241,9 +244,11 @@ def summarize_launch_params(config: dict[str, Any]) -> dict[str, str]:
         output_text = "N/A"
     else:
         output_text = str(output)
+    thinking = _format_thinking(config, values, flags)
     return {
         "ctx": ctx_text,
-        "thinking": _format_thinking(config, values, flags),
+        "thinking": thinking,
+        "budget": _format_thinking_budget(values, thinking),
         "port": str(port),
         "np": str(np_val),
         "split": _format_split(values, flags),
@@ -251,6 +256,25 @@ def summarize_launch_params(config: dict[str, Any]) -> dict[str, str]:
         "output": output_text,
         "moe": _format_moe(values, overrides),
     }
+
+
+def _format_thinking_budget(values: dict[str, str], thinking: str) -> str:
+    if thinking == "off":
+        return "0 (off)"
+    budget = values.get("--reasoning-budget")
+    if budget is None or str(budget).strip() == "":
+        return "unlimited (-1)"
+    if str(budget).strip() == "-1":
+        return "unlimited (-1)"
+    if str(budget).strip() == "0":
+        return "0 (off)"
+    return str(budget)
+
+
+def config_has_opencode_profile(config: dict[str, Any] | None) -> bool:
+    if not config:
+        return False
+    return bool((config.get("opencode") or {}).get("include_in_opencode"))
 
 
 class LauncherApp:
@@ -273,6 +297,8 @@ class LauncherApp:
         self._build_proc: subprocess.Popen | None = None
         self._poll_source = 0
         self._filling_combo = False
+        self._filling_params = False
+        self._override_error: str | None = None
 
         self._apply_css()
         self._build_ui()
@@ -388,7 +414,18 @@ class LauncherApp:
         details_inner.pack_start(backend_row, False, False, 0)
         right.pack_start(details, False, False, 0)
 
-        params = Gtk.Frame(label="Parameters")
+        params = Gtk.Frame()
+        header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        header.pack_start(Gtk.Label(label="Parameters", xalign=0), False, False, 0)
+        self.unlock_btn = Gtk.CheckButton(label="Unlock overrides")
+        self.unlock_btn.set_active(False)
+        self.unlock_btn.connect("toggled", self._on_unlock_toggled)
+        self.reset_btn = Gtk.Button(label="Reset")
+        self.reset_btn.set_sensitive(False)
+        self.reset_btn.connect("clicked", lambda _b: self._reset_params())
+        header.pack_end(self.reset_btn, False, False, 0)
+        header.pack_end(self.unlock_btn, False, False, 0)
+        params.set_label_widget(header)
         params_inner = Gtk.Grid()
         params_inner.set_column_spacing(10)
         params_inner.set_row_spacing(4)
@@ -405,7 +442,8 @@ class LauncherApp:
             entry.set_sensitive(False)
             entry.set_hexpand(True)
             entry.set_width_chars(16)
-            # Default GTK font and size; fields are read-only and grayed out.
+            # Default GTK font and size; no font-size override.
+            entry.connect("changed", self._on_param_changed)
             self._param_entries[key] = entry
             params_inner.attach(label, col * 2, row, 1, 1)
             params_inner.attach(entry, col * 2 + 1, row, 1, 1)
@@ -434,6 +472,11 @@ class LauncherApp:
         self.status = self._text_view(monospace=True)
         status_inner.pack_start(self._scrolled(self.status, min_height=110), False, False, 0)
         right.pack_start(status_frame, False, False, 0)
+
+        self.set_default_btn = Gtk.CheckButton(label="Set OpenCode default to selected config")
+        self.set_default_btn.set_active(False)
+        self.set_default_btn.set_sensitive(False)
+        outer.pack_start(self.set_default_btn, False, False, 0)
 
         buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         for label, handler in (
@@ -521,6 +564,7 @@ class LauncherApp:
         if not config:
             self._set_text(self.notes, "Select a configuration to see launch notes.")
             self._fill_params(None)
+            self._update_opencode_default_checkbox(None)
             return
         backends = list(config["compatible_backends"])
         default = config["default_backend"]
@@ -536,6 +580,8 @@ class LauncherApp:
                 self.backend_combo.set_active(active)
         finally:
             self._filling_combo = False
+        self._fill_params(config)
+        self._update_opencode_default_checkbox(config)
         self._refresh_preview()
 
     def _current_plan(self) -> tuple[dict[str, Any], str, dict[str, Any]] | None:
@@ -543,7 +589,15 @@ class LauncherApp:
         if not config:
             return None
         backend_id = self.backend_combo.get_active_text() or config["default_backend"]
-        plan = stacklib.build_command(config, backend_id, self.paths)
+        overrides = None
+        self._override_error = None
+        if getattr(self, "unlock_btn", None) is not None and self.unlock_btn.get_active():
+            try:
+                overrides = stacklib.parse_param_overrides(self._read_param_fields())
+            except ValueError as exc:
+                self._override_error = str(exc)
+                overrides = None
+        plan = stacklib.build_command(config, backend_id, self.paths, overrides=overrides)
         return config, backend_id, plan
 
     def _refresh_preview(self) -> None:
@@ -575,15 +629,91 @@ class LauncherApp:
         if plan["mmproj"]:
             lines.append(f"mmproj: {'OK' if mm_ok else 'MISSING'}")
         self._set_text(self.preview, "\n".join(lines))
-        self._fill_params(config)
+
+    def _read_param_fields(self) -> dict[str, str]:
+        return {key: entry.get_text() for key, entry in self._param_entries.items()}
 
     def _fill_params(self, config: dict[str, Any] | None) -> None:
         summary = summarize_launch_params(config) if config else {key: "" for key, _title in PARAM_FIELDS}
-        for key, _title in PARAM_FIELDS:
-            entry = self._param_entries.get(key)
-            if entry is None:
-                continue
-            entry.set_text(summary.get(key) or "")
+        self._filling_params = True
+        try:
+            for key, _title in PARAM_FIELDS:
+                entry = self._param_entries.get(key)
+                if entry is None:
+                    continue
+                entry.set_text(summary.get(key) or "")
+        finally:
+            self._filling_params = False
+        self._apply_unlock_state()
+
+    def _apply_unlock_state(self) -> None:
+        unlocked = bool(getattr(self, "unlock_btn", None) and self.unlock_btn.get_active())
+        if getattr(self, "reset_btn", None) is not None:
+            self.reset_btn.set_sensitive(unlocked)
+        for key, entry in self._param_entries.items():
+            can_edit = unlocked and key in UNLOCKABLE_PARAMS
+            entry.set_sensitive(can_edit)
+            entry.set_editable(can_edit)
+
+    def _on_unlock_toggled(self, _button: Gtk.CheckButton) -> None:
+        self._apply_unlock_state()
+        self._refresh_preview()
+
+    def _reset_params(self) -> None:
+        self._fill_params(self._selected_config())
+        self._refresh_preview()
+
+    def _on_param_changed(self, _entry: Gtk.Entry) -> None:
+        if self._filling_params:
+            return
+        if not (getattr(self, "unlock_btn", None) and self.unlock_btn.get_active()):
+            return
+        self._sync_thinking_budget_fields()
+        self._refresh_preview()
+
+    def _sync_thinking_budget_fields(self) -> None:
+        thinking_entry = self._param_entries.get("thinking")
+        budget_entry = self._param_entries.get("budget")
+        if thinking_entry is None or budget_entry is None:
+            return
+        thinking = thinking_entry.get_text().strip().lower()
+        budget = budget_entry.get_text().strip().lower()
+        self._filling_params = True
+        try:
+            if thinking in {"off", "0", "false"}:
+                if budget not in {"0 (off)", "0", "off"}:
+                    budget_entry.set_text("0 (off)")
+            elif thinking.startswith("on") or thinking in {"medium", "high", "xhigh", "low"}:
+                if budget in {"0 (off)", "0", "off", ""}:
+                    budget_entry.set_text("unlimited (-1)")
+        finally:
+            self._filling_params = False
+
+    def _update_opencode_default_checkbox(self, config: dict[str, Any] | None) -> None:
+        if getattr(self, "set_default_btn", None) is None:
+            return
+        has_profile = config_has_opencode_profile(config)
+        interactive = bool(config and config.get("category") == "interactive")
+        self.set_default_btn.set_sensitive(has_profile)
+        self.set_default_btn.set_active(has_profile and interactive)
+
+    def _maybe_set_opencode_default(self, config: dict[str, Any]) -> str | None:
+        if not getattr(self, "set_default_btn", None) or not self.set_default_btn.get_active():
+            return None
+        if not config_has_opencode_profile(config):
+            return None
+        cmd = [
+            sys.executable,
+            str(ROOT / "scripts" / "sync-opencode.py"),
+            "--set-default",
+            config["id"],
+            "--apply",
+        ]
+        try:
+            out = subprocess.check_output(cmd, text=True, timeout=30)
+        except subprocess.CalledProcessError as exc:
+            return "OpenCode default was not updated:\n" + (exc.output or str(exc))
+        return out.strip() or f"Set OpenCode default to {config['id']}."
 
     def _set_text(self, view: Gtk.TextView, text: str) -> None:
         view.get_buffer().set_text(text or "")
@@ -598,7 +728,9 @@ class LauncherApp:
         self._set_text(self.status, f"{gpu}\n\n{servers}")
         current = self._current_plan()
         footer = "Ready."
-        if current:
+        if self._override_error:
+            footer = f"Override error: {self._override_error}"
+        elif current:
             _config, _backend, plan = current
             if stacklib.health_ok(plan["url"]):
                 footer = f"Selected config's port {plan['port']} is already serving {plan['url']}/v1"
@@ -664,6 +796,9 @@ class LauncherApp:
         if not current:
             return
         config, backend_id, plan = current
+        if self._override_error:
+            self._message("Invalid overrides", self._override_error, typ=Gtk.MessageType.ERROR)
+            return
         if not plan["binary_status"]["executable"]:
             if self._confirm(
                 "Backend binary missing",
@@ -679,7 +814,11 @@ class LauncherApp:
             )
             return
         if stacklib.health_ok(plan["url"]):
-            self._message("Already running", f"A server is already healthy at {plan['url']}")
+            extra = self._maybe_set_opencode_default(config)
+            msg = f"A server is already healthy at {plan['url']}"
+            if extra:
+                msg += "\n\n" + extra
+            self._message("Already running", msg)
             return
         running = stacklib.running_servers()
         if running:
@@ -695,7 +834,11 @@ class LauncherApp:
                     stacklib.stop_port(item["port"], dry_run=False)
         state_dir = self.paths.get("state_dir") or str(Path.home() / ".local/state/llamacpp")
         result = stacklib.launch_server(plan, state_dir, f"{config['id']}.log", dry_run=False)
-        self._message("Launch", result["message"])
+        extra = self._maybe_set_opencode_default(config)
+        msg = result["message"]
+        if extra:
+            msg += "\n\n" + extra
+        self._message("Launch", msg)
         self._update_status()
 
     def _stop(self) -> None:

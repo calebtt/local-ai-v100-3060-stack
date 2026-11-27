@@ -82,10 +82,317 @@ def path_status(path: str | None) -> dict[str, Any]:
     }
 
 
+
+def _flag_token_matches(token: str, names: list[str]) -> str | None:
+    if token in names:
+        return "exact"
+    for name in names:
+        if name.startswith("--") and token.startswith(name + "="):
+            return "eq"
+    return None
+
+
+def _next_is_value(cmd: list[str], index: int) -> bool:
+    if index + 1 >= len(cmd):
+        return False
+    token = str(cmd[index + 1])
+    # Negative numbers (e.g. --reasoning-budget -1) are values, not flags.
+    if token.startswith("-") and not re.fullmatch(r"-\d+(?:\.\d+)?", token):
+        return False
+    return True
+
+
+def remove_flags(cmd: list[str], names: list[str], valued: bool = True) -> list[str]:
+    """Return a copy of argv with the given flags (and their values) removed."""
+    out: list[str] = []
+    i = 0
+    while i < len(cmd):
+        kind = _flag_token_matches(cmd[i], names)
+        if kind == "exact":
+            if valued and _next_is_value(cmd, i):
+                i += 2
+            else:
+                i += 1
+            continue
+        if kind == "eq":
+            i += 1
+            continue
+        out.append(cmd[i])
+        i += 1
+    return out
+
+
+def get_flag_value(cmd: list[str], names: list[str], default: str | None = None) -> str | None:
+    i = 0
+    while i < len(cmd):
+        kind = _flag_token_matches(cmd[i], names)
+        if kind == "exact":
+            if _next_is_value(cmd, i):
+                return str(cmd[i + 1])
+            return default
+        if kind == "eq":
+            return cmd[i].split("=", 1)[1]
+        i += 1
+    return default
+
+
+def set_valued_flag(cmd: list[str], names: list[str], value: str | int) -> list[str]:
+    """Replace the first occurrence in place, drop duplicates, or append the flag."""
+    value_s = str(value)
+    i = 0
+    while i < len(cmd):
+        kind = _flag_token_matches(cmd[i], names)
+        if kind == "exact" and _next_is_value(cmd, i):
+            updated = cmd[: i + 1] + [value_s] + cmd[i + 2 :]
+            return updated[: i + 2] + remove_flags(updated[i + 2 :], names, valued=True)
+        if kind == "exact" or kind == "eq":
+            updated = cmd[:i] + [names[0], value_s] + cmd[i + 1 :]
+            return updated[: i + 2] + remove_flags(updated[i + 2 :], names, valued=True)
+        i += 1
+    return cmd + [names[0], value_s]
+
+
+def set_bare_flag(cmd: list[str], name: str, present: bool) -> list[str]:
+    cmd = remove_flags(cmd, [name], valued=False)
+    if present:
+        cmd = cmd + [name]
+    return cmd
+
+
+def _count_flag(cmd: list[str], names: list[str], valued: bool = True) -> int:
+    count = 0
+    i = 0
+    while i < len(cmd):
+        kind = _flag_token_matches(cmd[i], names)
+        if kind == "exact":
+            count += 1
+            i += 2 if valued and _next_is_value(cmd, i) else 1
+            continue
+        if kind == "eq":
+            count += 1
+        i += 1
+    return count
+
+
+def _patch_chat_template_kwargs(cmd: list[str], overrides: dict[str, Any]) -> list[str]:
+    raw = get_flag_value(cmd, ["--chat-template-kwargs"])
+    if raw is None:
+        return cmd
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError:
+        return cmd
+    if not isinstance(data, dict):
+        return cmd
+    reasoning = overrides.get("reasoning")
+    effort = overrides.get("reasoning_effort")
+    budget = overrides.get("reasoning_budget")
+    if reasoning == "off" or budget == 0:
+        if "enable_thinking" in data:
+            data["enable_thinking"] = False
+        if "medium_effort" in data:
+            data["medium_effort"] = False
+    else:
+        if "enable_thinking" in data:
+            data["enable_thinking"] = True
+        if effort:
+            data["reasoning_effort"] = effort
+        if "medium_effort" in data:
+            data["medium_effort"] = (effort == "medium") if effort else bool(data.get("medium_effort"))
+    return set_valued_flag(cmd, ["--chat-template-kwargs"], json.dumps(data, separators=(",", ":")))
+
+
+def apply_launch_overrides(cmd: list[str], overrides: dict[str, Any] | None) -> list[str]:
+    """Apply runtime llama-server overrides without duplicating flags. Does not edit catalog data."""
+    if not overrides:
+        return list(cmd)
+    cmd = list(cmd)
+    if "ctx" in overrides and overrides["ctx"] is not None:
+        cmd = set_valued_flag(cmd, ["-c", "--ctx-size"], int(overrides["ctx"]))
+    if "np" in overrides and overrides["np"] is not None:
+        cmd = set_valued_flag(cmd, ["-np", "--parallel"], int(overrides["np"]))
+    if "port" in overrides and overrides["port"] is not None:
+        cmd = set_valued_flag(cmd, ["--port", "-p"], int(overrides["port"]))
+    if "ts" in overrides:
+        ts = overrides["ts"]
+        if ts:
+            cmd = set_valued_flag(cmd, ["-ts", "--tensor-split"], ts)
+        else:
+            cmd = remove_flags(cmd, ["-ts", "--tensor-split"], valued=True)
+    if "fit" in overrides:
+        if overrides["fit"]:
+            cmd = set_valued_flag(cmd, ["-fit", "--fit"], "on")
+        else:
+            cmd = remove_flags(cmd, ["-fit", "--fit"], valued=True)
+    if "ctk" in overrides and overrides["ctk"]:
+        cmd = set_valued_flag(cmd, ["-ctk", "--cache-type-k"], overrides["ctk"])
+    if "ctv" in overrides and overrides["ctv"]:
+        cmd = set_valued_flag(cmd, ["-ctv", "--cache-type-v"], overrides["ctv"])
+    if "kv_unified" in overrides:
+        mode = overrides["kv_unified"]
+        cmd = set_bare_flag(cmd, "--kv-unified", mode == "unified")
+        cmd = set_bare_flag(cmd, "--kv-unified-per-slot", mode == "per-slot")
+    thinking_keys = {"reasoning", "reasoning_effort", "reasoning_budget"}
+    if any(key in overrides for key in thinking_keys):
+        reasoning = overrides.get("reasoning")
+        budget = overrides.get("reasoning_budget")
+        effort = overrides.get("reasoning_effort")
+        if reasoning == "off" or budget == 0:
+            cmd = set_valued_flag(cmd, ["--reasoning"], "off")
+            cmd = set_valued_flag(cmd, ["--reasoning-budget"], 0)
+        else:
+            if reasoning == "on" or budget not in (None, 0):
+                cmd = set_valued_flag(cmd, ["--reasoning"], "on")
+            if effort:
+                cmd = set_valued_flag(cmd, ["--reasoning-effort"], effort)
+            if budget is not None:
+                cmd = set_valued_flag(cmd, ["--reasoning-budget"], budget)
+        cmd = _patch_chat_template_kwargs(cmd, overrides)
+    return cmd
+
+
+def parse_param_overrides(fields: dict[str, str]) -> dict[str, Any]:
+    """Parse Parameters-pane text into structured overrides. Raises ValueError on bad input."""
+    out: dict[str, Any] = {}
+
+    if "ctx" in fields and str(fields["ctx"]).strip():
+        raw = str(fields["ctx"]).strip()
+        per_slot = raw.endswith("/slot")
+        if per_slot:
+            raw = raw[: -len("/slot")].strip()
+        try:
+            out["ctx"] = int(raw)
+        except ValueError as exc:
+            raise ValueError(f"Invalid context size: {fields['ctx']}") from exc
+        if per_slot:
+            out["kv_unified"] = "per-slot"
+
+    if "port" in fields and str(fields["port"]).strip():
+        try:
+            port = int(str(fields["port"]).strip())
+        except ValueError as exc:
+            raise ValueError(f"Invalid port: {fields['port']}") from exc
+        if port < 1 or port > 65535:
+            raise ValueError(f"Invalid port: {fields['port']}")
+        out["port"] = port
+
+    if "np" in fields and str(fields["np"]).strip():
+        try:
+            np_slots = int(str(fields["np"]).strip())
+        except ValueError as exc:
+            raise ValueError(f"Invalid parallel slots: {fields['np']}") from exc
+        if np_slots < 1:
+            raise ValueError(f"Invalid parallel slots: {fields['np']}")
+        out["np"] = np_slots
+
+    if "split" in fields and str(fields["split"]).strip():
+        raw = str(fields["split"]).strip()
+        lowered = raw.lower()
+        if lowered == "single gpu":
+            out["ts"] = None
+            out["fit"] = False
+        elif lowered == "auto (--fit)":
+            out["ts"] = None
+            out["fit"] = True
+        else:
+            fit = lowered.endswith("(--fit)")
+            ts = raw[: raw.lower().rfind("(--fit)")].strip() if fit else raw
+            if not re.fullmatch(r"\d+(?:\.\d+)?(?:\s*,\s*\d+(?:\.\d+)?)+", ts) and not re.fullmatch(r"\d+(?:\.\d+)?", ts):
+                # allow a single weight or a comma list
+                if not re.fullmatch(r"[0-9.,]+", ts.replace(" ", "")):
+                    raise ValueError(f"Invalid GPU split: {fields['split']}")
+            out["ts"] = ts.replace(" ", "")
+            out["fit"] = fit
+
+    if "kv" in fields and str(fields["kv"]).strip():
+        raw = str(fields["kv"]).strip()
+        lowered = raw.lower()
+        mode = None
+        if lowered.endswith("(unified per slot)"):
+            mode = "per-slot"
+            raw = raw[: lowered.rfind("(unified per slot)")].strip()
+        elif lowered.endswith("(unified)"):
+            mode = "unified"
+            raw = raw[: lowered.rfind("(unified)")].strip()
+        if lowered.startswith("f16 (default)") or raw.lower() == "f16 (default)":
+            out["ctk"] = "f16"
+            out["ctv"] = "f16"
+        elif re.fullmatch(r"k\s*=\s*[^,]+,\s*v\s*=\s*\S+", raw, re.I):
+            left, right = raw.split(",", 1)
+            out["ctk"] = left.split("=", 1)[1].strip()
+            out["ctv"] = right.split("=", 1)[1].strip()
+        elif raw:
+            # "q8_0" or leftover type token
+            typ = raw.split()[0]
+            if typ.lower() == "f16" and "default" in lowered:
+                typ = "f16"
+            out["ctk"] = typ
+            out["ctv"] = typ
+        if mode:
+            out["kv_unified"] = mode
+        elif "kv_unified" not in out:
+            out["kv_unified"] = None
+
+    if "thinking" in fields and str(fields["thinking"]).strip():
+        raw = str(fields["thinking"]).strip()
+        text = raw.lower()
+        effort_match = re.fullmatch(r"on\s*\(([^)]+)\)", text)
+        if text in {"off", "0", "false"}:
+            out["reasoning"] = "off"
+            out["reasoning_budget"] = 0
+        elif effort_match:
+            inner = effort_match.group(1).strip()
+            out["reasoning"] = "on"
+            if inner.startswith("budget "):
+                try:
+                    out["reasoning_budget"] = int(inner.split(None, 1)[1])
+                except (ValueError, IndexError) as exc:
+                    raise ValueError(f"Invalid thinking value: {raw}") from exc
+            else:
+                out["reasoning_effort"] = inner
+        elif text in {"on", "true", "1"}:
+            out["reasoning"] = "on"
+        elif text in {"medium", "high", "xhigh", "low"}:
+            out["reasoning"] = "on"
+            out["reasoning_effort"] = text
+        else:
+            raise ValueError(f"Invalid thinking value: {raw}")
+
+    if "budget" in fields and str(fields["budget"]).strip():
+        raw = str(fields["budget"]).strip()
+        text = raw.lower()
+        if text in {"0 (off)", "0", "off"}:
+            out["reasoning_budget"] = 0
+            if out.get("reasoning") != "on":
+                out["reasoning"] = "off"
+        elif text in {"unlimited (-1)", "unlimited", "-1"}:
+            if out.get("reasoning") == "off":
+                # Thinking field wins when it is explicitly off.
+                out["reasoning_budget"] = 0
+            else:
+                out["reasoning"] = out.get("reasoning") or "on"
+                out["reasoning_budget"] = -1
+        else:
+            token = text[len("budget ") :].strip() if text.startswith("budget ") else text
+            try:
+                budget = int(token)
+            except ValueError as exc:
+                raise ValueError(f"Invalid thinking budget: {raw}") from exc
+            out["reasoning_budget"] = budget
+            if budget > 0 and out.get("reasoning") == "off":
+                out["reasoning"] = "on"
+            elif budget > 0 and "reasoning" not in out:
+                out["reasoning"] = "on"
+            elif budget == 0:
+                out["reasoning"] = "off"
+    return out
+
+
 def build_command(
     config: dict[str, Any],
     backend_id: str,
     paths: dict[str, Any],
+    overrides: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     bins = paths.get("backends") or {}
     models = paths.get("models") or {}
@@ -124,6 +431,11 @@ def build_command(
     if mmproj:
         cmd.extend(["--mmproj", mmproj])
     cmd.extend(list(config.get("extra_args") or []))
+    if overrides:
+        cmd = apply_launch_overrides(cmd, overrides)
+        port = int(get_flag_value(cmd, ["--port", "-p"], str(port)) or port)
+        ctx = int(get_flag_value(cmd, ["-c", "--ctx-size"], str(ctx)) or ctx)
+        np_slots = int(get_flag_value(cmd, ["-np", "--parallel"], str(np_slots)) or np_slots)
 
     env = {"CUDA_DEVICE_ORDER": "PCI_BUS_ID"}
     env.update(config.get("env") or {})
