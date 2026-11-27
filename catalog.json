@@ -208,7 +208,15 @@
         "context": 131072,
         "output": 65536,
         "tool_call": true,
-        "provider_name": "Nemotron Bolt 24GB fast (llama)"
+        "provider_name": "Nemotron Bolt 24GB fast (llama)",
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        }
       },
       "output_limit": 65536,
       "host": "127.0.0.1",
@@ -226,6 +234,14 @@
         "kv_swa_gb_f16": 0,
         "overhead_gb": 1.5,
         "basis": "All-GPU 24GB IQ2_XXS (20.51 GB file, -ncmoe 0). Hybrid Mamba + 8 full-attn layers. llama-bench peak ~22.1 GB at 32k q8_0 KV; 128k adds ~0.5 GB of q8_0 KV. Estimate, with ~1.5 GB compute/CUDA overhead."
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
       }
     },
     {
@@ -284,7 +300,15 @@
         "context": 16384,
         "output": 65536,
         "tool_call": true,
-        "provider_name": "Nemotron Bolt 24GB fast (llama)"
+        "provider_name": "Nemotron Bolt 24GB fast (llama)",
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        }
       },
       "output_limit": 65536,
       "host": "127.0.0.1",
@@ -301,6 +325,14 @@
         "kv_swa_gb_f16": 0,
         "overhead_gb": 1.5,
         "basis": "Same all-GPU Bolt weights as the 128k profile. -c 16384 is the total shared KV pool (--kv-unified); -np 4 does not multiply KV. Estimate."
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
       }
     },
     {
@@ -349,7 +381,15 @@
         "context": 131072,
         "output": 65536,
         "tool_call": true,
-        "provider_name": "llama.cpp Qwen 27B Q6 128k"
+        "provider_name": "llama.cpp Qwen 27B Q6 128k",
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        }
       },
       "output_limit": 65536,
       "host": "127.0.0.1",
@@ -367,6 +407,14 @@
         "kv_swa_gb_f16": 0,
         "overhead_gb": 1.7,
         "basis": "Dense Qwen 3.8 27B UD-Q6_K all-GPU (20.47 GB file). 16 full-attn layers of 65 (interval 4, rest SSM). After-load measured 26.3 GB at 128k q8_0 KV (11428+15508 MiB). Estimate calibrated to that."
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
       }
     },
     {
@@ -413,7 +461,15 @@
         "context": 32768,
         "output": 65536,
         "tool_call": true,
-        "provider_name": "llama.cpp Qwen 27B Q4"
+        "provider_name": "llama.cpp Qwen 27B Q4",
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        }
       },
       "output_limit": 65536,
       "host": "127.0.0.1",
@@ -431,6 +487,14 @@
         "kv_swa_gb_f16": 0,
         "overhead_gb": 1.7,
         "basis": "Qwen 3.8 27B UD-Q4_K_XL (16.69 GB file) with --fit, same 16 full-attn hybrid KV as Q6. No after-load server measurement at 32k; estimate from file size + KV + overhead."
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
       }
     },
     {
@@ -451,7 +515,7 @@
         "-ngl",
         "999",
         "-ts",
-        "47,17",
+        "17,47",
         "-mg",
         "0",
         "-lm",
@@ -466,7 +530,7 @@
         "8",
         "--jinja"
       ],
-      "notes": "Abliterated Q3 at 49k context. No thinking-off flags are passed.",
+      "notes": "Abliterated Q3 at 49k context, all-GPU with -ts 17,47 (CUDA0 RTX 3060, CUDA1 Tesla V100; 17,47 is V100-heavy). The old 47,17 value was a 3060+2060-era split and put most of the model on the 3060. No thinking-off flags are passed.",
       "opencode": {
         "include_in_opencode": true,
         "provider_id": "llamacpp-qwen27b",
@@ -475,7 +539,15 @@
         "context": 49152,
         "output": 65536,
         "tool_call": true,
-        "provider_name": "llama.cpp Qwen 27B Q3"
+        "provider_name": "llama.cpp Qwen 27B Q3",
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        }
       },
       "output_limit": 65536,
       "host": "127.0.0.1",
@@ -483,7 +555,7 @@
         "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
       },
       "thinking": "on",
-      "launch_notes": "Abliterated Huihui Qwen 3.8 27B UD-Q3_K_XL at 49k context, all-GPU with -ts 47,17. Use this when you specifically want the abliterated Q3, not the regular Q4/Q6. Thinking-off flags are not passed.\n\nThis exact quant and split have not been llama-bench'd on the 3060 + V100. Nearby regular (non-abliterated) Q4/Q6 all-GPU figures on this pair are in the 22-25 tok/s generation range at short context (v100mmq, 2026-11-24). Expect a lighter quant to be at least as fast, but do not treat that as a measured number for this file.",
+      "launch_notes": "Abliterated Huihui Qwen 3.8 27B UD-Q3_K_XL at 49k context, all-GPU. The catalog split is -ts 17,47 with CUDA_DEVICE_ORDER=PCI_BUS_ID and no CUDA_VISIBLE_DEVICES, so CUDA0 is the RTX 3060 12 GB and CUDA1 is the Tesla V100 16 GB. That puts about 27% on the 3060 and 73% on the V100 (the faster, larger card). The previous 47,17 ratio was inherited from the 3060+2060 era, when the second GPU was a 6 GB 2060 and the split was correctly 3060-heavy; after the V100 swap it was backwards. At this 12.41 GB Q3 plus ~1.6 GB of 49k q8_0 KV and overhead (about 15.6 GB total), 17,47 lands roughly 4.1 GB on the 3060 and 11.5 GB on the V100, with comfortable headroom on both. A slightly more V100-heavy split could be tried later, but 17,47 is the corrected ratio and should not be treated as a newly benchmarked layout. Thinking-off flags are not passed.\n\nThis exact quant and split have not been llama-bench'd on the 3060 + V100. Nearby regular (non-abliterated) Q4/Q6 all-GPU figures on this pair are in the 22-25 tok/s generation range at short context (v100mmq, 2026-11-24). Expect a lighter quant to be at least as fast, but do not treat that as a measured number for this file.",
       "vram_estimate": {
         "gpus": 2,
         "vram_budget_gb": 28.0,
@@ -493,6 +565,14 @@
         "kv_swa_gb_f16": 0,
         "overhead_gb": 1.6,
         "basis": "Abliterated Qwen 3.8 27B UD-Q3_K_XL (12.41 GB file), all-GPU, same hybrid KV as the regular 27B. Not separately measured; estimate."
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
       }
     },
     {
@@ -540,7 +620,15 @@
         "context": 131072,
         "output": 65536,
         "tool_call": true,
-        "provider_name": "llama.cpp Qwen 27B Q4 np4"
+        "provider_name": "llama.cpp Qwen 27B Q4 np4",
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        }
       },
       "output_limit": 65536,
       "host": "127.0.0.1",
@@ -557,6 +645,14 @@
         "kv_swa_gb_f16": 0,
         "overhead_gb": 1.8,
         "basis": "Same Q4 27B weights as the 32k profile, 128k total KV pool split across 4 slots (llama-server -c is the total, not per slot). Estimate."
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
       }
     },
     {
@@ -611,7 +707,16 @@
         "context": 28672,
         "output": 65536,
         "tool_call": true,
-        "provider_name": "llama.cpp Inkling 2 Mini Q4"
+        "provider_name": "llama.cpp Inkling 2 Mini Q4",
+        "modalities": {
+          "input": [
+            "text",
+            "image"
+          ],
+          "output": [
+            "text"
+          ]
+        }
       },
       "output_limit": 65536,
       "host": "127.0.0.1",
@@ -629,6 +734,15 @@
         "kv_swa_gb_f16": 0,
         "overhead_gb": 1.7,
         "basis": "Inkling 2 Mini UD-Q4_K_XL 16.42 GB plus 0.60 GB mmproj, all-GPU. After-load measured ~20.0 GB at 28k (4813+15707 MiB). VRAM scales like full-context KV on all 24 layers (not SWA-only). Estimate calibrated to that."
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
       }
     },
     {
@@ -681,7 +795,15 @@
         "context": 131072,
         "output": 65536,
         "tool_call": true,
-        "provider_name": "llama.cpp Inkling 2 Mini Q4 long"
+        "provider_name": "llama.cpp Inkling 2 Mini Q4 long",
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        }
       },
       "output_limit": 65536,
       "host": "127.0.0.1",
@@ -699,6 +821,14 @@
         "kv_swa_gb_f16": 0,
         "overhead_gb": 1.9,
         "basis": "Same 16.42 GB Q4 file, no mmproj. After-load measured ~24.4 GB at 128k (11357+13643 MiB), which matches full-context KV on all 24 loop layers. Estimate calibrated to that."
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
       }
     },
     {
@@ -751,7 +881,15 @@
         "context": 131072,
         "output": 65536,
         "tool_call": true,
-        "provider_name": "llama.cpp Inkling 2 Mini Uncensored long"
+        "provider_name": "llama.cpp Inkling 2 Mini Uncensored long",
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        }
       },
       "output_limit": 65536,
       "host": "127.0.0.1",
@@ -769,6 +907,14 @@
         "kv_swa_gb_f16": 0,
         "overhead_gb": 1.9,
         "basis": "Uncensored Inkling 15.39 GB file, same 24-layer KV as official Mini, no mmproj. After-load comments reported the same 11357+13643 MiB as the official 128k Q4; this estimate uses the smaller GGUF and the same KV/overhead model."
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
       }
     },
     {
@@ -834,7 +980,16 @@
         "context": 131072,
         "output": 65536,
         "tool_call": true,
-        "provider_name": "llama.cpp Flash-Next 128k"
+        "provider_name": "llama.cpp Flash-Next 128k",
+        "modalities": {
+          "input": [
+            "text",
+            "image"
+          ],
+          "output": [
+            "text"
+          ]
+        }
       },
       "output_limit": 65536,
       "host": "127.0.0.1",
@@ -852,6 +1007,15 @@
         "kv_swa_gb_f16": 0,
         "overhead_gb": 1.5,
         "basis": "Flash-Next UD-Q3_K_XL is an 83.8 GB sharded GGUF; -ncmoe 39 plus blk.0-3 pinned keeps 13 expert layers on GPU (not the full file). 12 full-attn hybrid layers. After-load measured ~26.3 GB (11270+15627 MiB) including mmproj. weights_vram_gb is derived from that measurement minus KV and overhead."
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
       }
     },
     {
@@ -915,7 +1079,16 @@
         "context": 262144,
         "output": 65536,
         "tool_call": true,
-        "provider_name": "llama.cpp Flash-Next"
+        "provider_name": "llama.cpp Flash-Next",
+        "modalities": {
+          "input": [
+            "text",
+            "image"
+          ],
+          "output": [
+            "text"
+          ]
+        }
       },
       "output_limit": 65536,
       "host": "127.0.0.1",
@@ -933,6 +1106,15 @@
         "kv_swa_gb_f16": 0,
         "overhead_gb": 1.5,
         "basis": "Same 83.8 GB Flash-Next file with -ncmoe 42 (6 expert layers on GPU) plus mmproj. After-load measured ~21.3 GB (7195+14614 MiB). weights_vram_gb is derived from that measurement minus 256k q8_0 KV and overhead."
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
       }
     },
     {
@@ -992,7 +1174,16 @@
         "context": 131072,
         "output": 65536,
         "tool_call": true,
-        "provider_name": "llama.cpp Nemotron"
+        "provider_name": "llama.cpp Nemotron",
+        "modalities": {
+          "input": [
+            "text",
+            "image"
+          ],
+          "output": [
+            "text"
+          ]
+        }
       },
       "output_limit": 65536,
       "host": "127.0.0.1",
@@ -1010,6 +1201,15 @@
         "kv_swa_gb_f16": 0,
         "overhead_gb": 1.5,
         "basis": "Super 120B i1-Q4_K_M is an 80.1 GB sharded GGUF; -ot exps=CPU leaves ~4.67 GB non-expert tensors on GPU plus 1.62 GB mmproj. Same 8 full-attn hybrid KV as Bolt. Not re-measured on the V100; estimate from tensor sizes + KV + overhead."
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
       }
     },
     {
@@ -1068,7 +1268,15 @@
         "context": 262144,
         "output": 65536,
         "tool_call": true,
-        "provider_name": "llama.cpp Nemotron"
+        "provider_name": "llama.cpp Nemotron",
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        }
       },
       "output_limit": 65536,
       "host": "127.0.0.1",
@@ -1086,6 +1294,14 @@
         "kv_swa_gb_f16": 0,
         "overhead_gb": 1.5,
         "basis": "Same Super 120B experts-in-RAM fit, text-only (no mmproj), 256k KV. Not re-measured on the V100; estimate from 4.67 GB non-expert tensors + KV + overhead."
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
       }
     },
     {
@@ -1133,7 +1349,15 @@
         "context": 131072,
         "output": 65536,
         "tool_call": true,
-        "provider_name": "llama.cpp Qwen 3.6 35B-A3B"
+        "provider_name": "llama.cpp Qwen 3.6 35B-A3B",
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        }
       },
       "output_limit": 65536,
       "host": "127.0.0.1",
@@ -1151,6 +1375,14 @@
         "kv_swa_gb_f16": 0,
         "overhead_gb": 1.8,
         "basis": "Qwen 3.6 35B-A3B UD-Q4_K_XL all-GPU (20.83 GB file). 10 full-attn layers of 40 (interval 4). llama-bench at 32k peaked ~22.9 GB (9447+14043 MiB). 128k / 2-slot server is estimated from that KV scale."
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
       }
     },
     {
@@ -1201,7 +1433,15 @@
         "context": 32768,
         "output": 65536,
         "tool_call": true,
-        "provider_name": "llama.cpp Qwen 3.6 35B-A3B"
+        "provider_name": "llama.cpp Qwen 3.6 35B-A3B",
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        }
       },
       "output_limit": 65536,
       "host": "127.0.0.1",
@@ -1218,6 +1458,14 @@
         "kv_swa_gb_f16": 0,
         "overhead_gb": 1.8,
         "basis": "Same Qwen 3.6 all-GPU weights. -c 32768 is the total KV pool (n_ctx_slot=8192 with 4 slots). Labelling peak ~22.6 GB (9426+13683 MiB). Estimate."
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
       }
     },
     {
@@ -1270,7 +1518,15 @@
         "context": 98304,
         "output": 65536,
         "tool_call": true,
-        "provider_name": "llama.cpp Qwen 3.6 35B-A3B"
+        "provider_name": "llama.cpp Qwen 3.6 35B-A3B",
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        }
       },
       "output_limit": 65536,
       "host": "127.0.0.1",
@@ -1287,6 +1543,14 @@
         "kv_swa_gb_f16": 0,
         "overhead_gb": 1.9,
         "basis": "Same Qwen 3.6 weights, 98k total KV pool across 6 slots. No separate after-load measurement; estimate from file size + hybrid KV + overhead."
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
       }
     },
     {
@@ -1341,7 +1605,15 @@
         "context": 65536,
         "output": 65536,
         "tool_call": true,
-        "provider_name": "llama.cpp Qwen 3.6 35B-A3B"
+        "provider_name": "llama.cpp Qwen 3.6 35B-A3B",
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        }
       },
       "output_limit": 65536,
       "host": "127.0.0.1",
@@ -1358,6 +1630,14 @@
         "kv_swa_gb_f16": 0,
         "overhead_gb": 2.0,
         "basis": "Same Qwen 3.6 weights, 64k total KV pool across 8 slots. No separate after-load measurement; estimate."
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
       }
     },
     {
@@ -1405,7 +1685,15 @@
         "context": 32768,
         "output": 65536,
         "tool_call": true,
-        "provider_name": "llama.cpp Gemma 4 26B-A4B"
+        "provider_name": "llama.cpp Gemma 4 26B-A4B",
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        }
       },
       "output_limit": 65536,
       "host": "127.0.0.1",
@@ -1424,6 +1712,14 @@
         "kv_swa_window": 1024,
         "overhead_gb": 2.3,
         "basis": "Gemma 4 26B-A4B Q4_0 all-GPU (13.45 GB file). 5 full-attn layers scale with context; 25 SWA layers cap at a 1024-token window. llama-bench at 32k peaked ~16.4 GB (6762+10009 MiB). Estimate calibrated to that."
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
       }
     },
     {
@@ -1472,7 +1768,15 @@
         "context": 32768,
         "output": 65536,
         "tool_call": true,
-        "provider_name": "llama.cpp Gemma 4 26B-A4B"
+        "provider_name": "llama.cpp Gemma 4 26B-A4B",
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        }
       },
       "output_limit": 65536,
       "host": "127.0.0.1",
@@ -1490,6 +1794,14 @@
         "kv_swa_window": 1024,
         "overhead_gb": 2.3,
         "basis": "Same Gemma 4 weights and SWA/full KV as the interactive profile, 32k total pool / 4 slots. Labelling peak ~16.3 GB (6832+9857 MiB). Estimate."
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
       }
     },
     {
@@ -1537,7 +1849,15 @@
         "context": 32768,
         "output": 65536,
         "tool_call": true,
-        "provider_name": "llama.cpp Kolibri 1.1"
+        "provider_name": "llama.cpp Kolibri 1.1",
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        }
       },
       "output_limit": 65536,
       "host": "127.0.0.1",
@@ -1556,6 +1876,14 @@
         "kv_swa_window": 513,
         "overhead_gb": 2.2,
         "basis": "Kolibri 1.1 IQ2_XS 19.87 GB file, all-GPU. 10 full-attn layers scale with context; 40 SWA layers cap at 513 tokens. llama-bench at 32k peaked ~22.4 GB (7620+15305 MiB). Estimate calibrated to that."
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
       }
     },
     {
@@ -1605,7 +1933,15 @@
         "context": 32768,
         "output": 65536,
         "tool_call": true,
-        "provider_name": "llama.cpp Kolibri 1.1"
+        "provider_name": "llama.cpp Kolibri 1.1",
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        }
       },
       "output_limit": 65536,
       "host": "127.0.0.1",
@@ -1623,6 +1959,14 @@
         "kv_swa_window": 513,
         "overhead_gb": 2.2,
         "basis": "Same Kolibri weights and KV, 32k shared pool (--kv-unified) / 4 slots. Labelling peak ~22.5 GB (7656+15337 MiB). Estimate."
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
       }
     },
     {
@@ -1679,7 +2023,15 @@
         "context": 131072,
         "output": 65536,
         "tool_call": true,
-        "provider_name": "llama.cpp Ternary Bonsai 2.5 27B"
+        "provider_name": "llama.cpp Ternary Bonsai 2.5 27B",
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        }
       },
       "output_limit": 65536,
       "host": "127.0.0.1",
@@ -1697,6 +2049,14 @@
         "kv_swa_gb_f16": 0,
         "overhead_gb": 1.0,
         "basis": "Ternary Bonsai 2.5 27B PTQ1 5.58 GB file (Qwen3.5 hybrid, 16 full-attn layers like the 27B dense models). Native context 262144. Default catalog context is 131072 with q8_0 KV and no -ts (single-GPU budget 16 GB, estimate ~10.8 GB). Not measured on the 3060+V100; estimate from file size + KV + overhead."
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
       }
     },
     {
@@ -1717,7 +2077,7 @@
         "-ngl",
         "999",
         "-ts",
-        "47,17",
+        "17,47",
         "-mg",
         "0",
         "-lm",
@@ -1732,7 +2092,7 @@
         "8",
         "--jinja"
       ],
-      "notes": "NousResearch Arete-27B Q3_K_M at 49k context. No thinking-off flags are passed.",
+      "notes": "NousResearch Arete-27B Q3_K_M at 49k context. No thinking-off flags are passed. GPU split is -ts 17,47 (CUDA0 RTX 3060, CUDA1 Tesla V100). The old 47,17 value was a leftover 3060+2060-era split.",
       "opencode": {
         "include_in_opencode": true,
         "provider_id": "llamacpp-arete",
@@ -1741,7 +2101,15 @@
         "context": 49152,
         "output": 65536,
         "tool_call": true,
-        "provider_name": "llama.cpp Arete 27B Q3"
+        "provider_name": "llama.cpp Arete 27B Q3",
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        }
       },
       "output_limit": 65536,
       "host": "127.0.0.1",
@@ -1749,7 +2117,7 @@
         "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
       },
       "thinking": "on",
-      "launch_notes": "NousResearch Arete 27B Q3_K_M at 49k context, all-GPU with -ts 47,17, thinking not forced off. A dense 27B in the same size class as the Qwen 27B Q3/Q4 fits.\n\nThis exact model and split have not been llama-bench'd on the 3060 + V100. The closest measured dense-27B figures on this pair are regular Qwen 3.8 27B UD-Q4_K_XL and UD-Q6_K on v100mmq (2026-11-24): about 25.0 and 21.7 gen tok/s at depth 0. Those are different files and a different split, so they are only a rough class reference, not a measurement of Arete.",
+      "launch_notes": "NousResearch Arete 27B Q3_K_M at 49k context, all-GPU with -ts 17,47, thinking not forced off. With CUDA_DEVICE_ORDER=PCI_BUS_ID and no CUDA_VISIBLE_DEVICES, CUDA0 is the RTX 3060 and CUDA1 is the Tesla V100, so 17,47 is V100-heavy. The previous 47,17 split was a leftover from the 3060+2060 era and put most of the model on the 3060. A dense 27B in the same size class as the Qwen 27B Q3/Q4 fits.\n\nThis exact model and split have not been llama-bench'd on the 3060 + V100. The closest measured dense-27B figures on this pair are regular Qwen 3.8 27B UD-Q4_K_XL and UD-Q6_K on v100mmq (2026-11-24): about 25.0 and 21.7 gen tok/s at depth 0. Those are different files and a different split, so they are only a rough class reference, not a measurement of Arete.",
       "vram_estimate": {
         "gpus": 2,
         "vram_budget_gb": 28.0,
@@ -1759,6 +2127,14 @@
         "kv_swa_gb_f16": 0,
         "overhead_gb": 1.6,
         "basis": "Arete 27B Q3_K_M 12.26 GB file, all-GPU, same 16 full-attn hybrid KV as Qwen 3.8 27B. Not measured on this rig; estimate from file size + KV + overhead."
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
       }
     }
   ],

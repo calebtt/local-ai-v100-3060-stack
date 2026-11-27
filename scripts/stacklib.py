@@ -495,6 +495,28 @@ def format_vram_estimate_text(used_gb: float, budget_gb: float) -> str:
     return f"~{used_gb:.1f} GB / {budget_gb:.1f} GB"
 
 
+def modalities_block(config: dict[str, Any]) -> dict[str, list[str]]:
+    """Return OpenCode-style input/output modalities for a catalog config."""
+    raw = config.get("modalities")
+    if not isinstance(raw, dict) and isinstance(config.get("opencode"), dict):
+        raw = config["opencode"].get("modalities")
+    if isinstance(raw, dict) and raw.get("input"):
+        inputs = [str(item) for item in raw["input"]]
+        outputs = [str(item) for item in (raw.get("output") or ["text"])]
+        return {"input": inputs, "output": outputs or ["text"]}
+    inputs = ["text"]
+    if config.get("mmproj_key"):
+        inputs.append("image")
+    return {"input": inputs, "output": ["text"]}
+
+
+def format_modalities(config: dict[str, Any] | None) -> str:
+    """Compact ASCII label for the Parameters pane, e.g. 'text' or 'text, image'."""
+    if not config:
+        return ""
+    return ", ".join(modalities_block(config)["input"])
+
+
 def _runtime_from_config(config: dict[str, Any]) -> dict[str, Any]:
     extra = list(config.get("extra_args") or [])
     ctk = get_flag_value(extra, ["-ctk", "--cache-type-k"], "f16") or "f16"

@@ -15,6 +15,14 @@
           "limit": {
             "context": 131072,
             "output": 65536
+          },
+          "modalities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
           }
         }
       }
@@ -33,6 +41,14 @@
           "limit": {
             "context": 131072,
             "output": 65536
+          },
+          "modalities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
           }
         }
       }
@@ -51,6 +67,14 @@
           "limit": {
             "context": 32768,
             "output": 65536
+          },
+          "modalities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
           }
         }
       }
@@ -69,6 +93,14 @@
           "limit": {
             "context": 49152,
             "output": 65536
+          },
+          "modalities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
           }
         }
       }
@@ -87,6 +119,15 @@
           "limit": {
             "context": 28672,
             "output": 65536
+          },
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
           }
         }
       }
@@ -105,6 +146,14 @@
           "limit": {
             "context": 131072,
             "output": 65536
+          },
+          "modalities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
           }
         }
       }
@@ -123,6 +172,14 @@
           "limit": {
             "context": 131072,
             "output": 65536
+          },
+          "modalities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
           }
         }
       }
@@ -141,6 +198,15 @@
           "limit": {
             "context": 131072,
             "output": 65536
+          },
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
           }
         }
       }
@@ -159,6 +225,15 @@
           "limit": {
             "context": 262144,
             "output": 65536
+          },
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
           }
         }
       }
@@ -177,6 +252,15 @@
           "limit": {
             "context": 131072,
             "output": 65536
+          },
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
           }
         },
         "nemotron-text": {
@@ -185,6 +269,14 @@
           "limit": {
             "context": 262144,
             "output": 65536
+          },
+          "modalities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
           }
         }
       }
@@ -203,6 +295,14 @@
           "limit": {
             "context": 131072,
             "output": 65536
+          },
+          "modalities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
           }
         }
       }
@@ -221,6 +321,14 @@
           "limit": {
             "context": 32768,
             "output": 65536
+          },
+          "modalities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
           }
         }
       }
@@ -239,6 +347,14 @@
           "limit": {
             "context": 32768,
             "output": 65536
+          },
+          "modalities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
           }
         }
       }
@@ -255,8 +371,16 @@
           "name": "Ternary Bonsai 2.5 27B (llama)",
           "tool_call": true,
           "limit": {
-            "context": 8192,
+            "context": 131072,
             "output": 65536
+          },
+          "modalities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
           }
         }
       }
@@ -275,6 +399,14 @@
           "limit": {
             "context": 49152,
             "output": 65536
+          },
+          "modalities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
           }
         }
       }

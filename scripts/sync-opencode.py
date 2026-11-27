@@ -115,14 +115,16 @@ def desired_providers(catalog: dict[str, Any]) -> dict[str, Any]:
         )
         # Prefer the first included config's port if two models share a provider
         # (e.g. Nemotron vision + text on 5003). Keep both models.
-        provider["models"][model_id] = {
+        model_body = {
             "name": meta.get("display_name") or config["name"],
             "tool_call": bool(meta.get("tool_call", True)),
             "limit": {
                 "context": int(meta.get("context") or config["ctx"]),
                 "output": int(meta.get("output") or config.get("output_limit") or 65536),
             },
+            "modalities": stacklib.modalities_block(config),
         }
+        provider["models"][model_id] = model_body
         # If this provider already existed in the desired map with a generic name,
         # keep a provider-level name that is stable.
         if provider_id == "llamacpp-nemotron":

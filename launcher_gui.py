@@ -51,6 +51,7 @@ textview.mono text {
 
 # Field labels shown in the Parameters pane (plain ASCII, default GTK font).
 PARAM_FIELDS = (
+    ("modalities", "Modalities"),
     ("ctx", "Context size"),
     ("thinking", "Thinking"),
     ("budget", "Thinking budget"),
@@ -63,7 +64,7 @@ PARAM_FIELDS = (
     ("est_vram", "Est. VRAM"),
 )
 UNLOCKABLE_PARAMS = {"ctx", "thinking", "budget", "port", "np", "split", "kv"}
-READONLY_PARAMS = {"output", "moe", "est_vram"}
+READONLY_PARAMS = {"modalities", "output", "moe", "est_vram"}
 
 _VALUED_FLAGS = {
     "-ts",
@@ -247,6 +248,7 @@ def summarize_launch_params(config: dict[str, Any]) -> dict[str, str]:
         output_text = str(output)
     thinking = _format_thinking(config, values, flags)
     return {
+        "modalities": stacklib.format_modalities(config),
         "ctx": ctx_text,
         "thinking": thinking,
         "budget": _format_thinking_budget(values, thinking),
