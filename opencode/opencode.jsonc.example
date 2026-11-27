@@ -91,7 +91,7 @@
           "name": "Qwen 27B Q3 (llama)",
           "tool_call": true,
           "limit": {
-            "context": 49152,
+            "context": 262144,
             "output": 65536
           },
           "modalities": {
@@ -397,7 +397,7 @@
           "name": "Arete 27B Q3 (llama)",
           "tool_call": true,
           "limit": {
-            "context": 49152,
+            "context": 262144,
             "output": 65536
           },
           "modalities": {

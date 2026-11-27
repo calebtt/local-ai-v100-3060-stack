@@ -50,7 +50,7 @@ Interactive configs keep model thinking **on** and use a 65536 OpenCode output c
 | `bolt-fast-np4` | 5010 | 16k, 4 slots | `v100mmq` |
 | `qwen27b-q6-128k` | 5009 | 128k | `v100mmq` |
 | `qwen27b-q4` | 5006 | 32k | `llama-baseline` |
-| `qwen27b-q3` | 5004 | 49k | `llama-baseline` |
+| `qwen27b-q3` | 5004 | 256k | `llama-baseline` |
 | `qwen27b-q4-np4` | 5016 | 128k, 4 slots | `v100mmq` |
 | `inkling2-mini-q4` | 5013 | 28k + mmproj | `inkling2-colocate` |
 | `inkling2-mini-q4-long` | 5014 | 128k | `inkling2-colocate` |
@@ -63,8 +63,8 @@ Interactive configs keep model thinking **on** and use a 65536 OpenCode output c
 | `qwen36-np4` / `np6` / `np8` | 5021 | batch | `v100mmq` |
 | `gemma4-interactive` / `gemma4-np4` | 5020 | 32k | `v100mmq` |
 | `kolibri-interactive` / `kolibri-np4` | 5022 | 32k | `kolibri` |
-| `bonsai-ptq1` | 5030 | 8k | `prismml` |
-| `arete-q3` | 5007 | 49k | `llama-baseline` |
+| `bonsai-ptq1` | 5030 | 128k | `prismml` |
+| `arete-q3` | 5007 | 256k | `llama-baseline` |
 
 Only one server should run at a time on this two-GPU machine. Several configs share a port (Bolt 128k vs np4, Qwen 3.6 variants, Gemma, Kolibri, Nemotron Super vision vs text).
 

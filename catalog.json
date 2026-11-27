@@ -508,14 +508,14 @@
       ],
       "model_key": "qwen27b-q3-abliterated",
       "port": 5004,
-      "ctx": 49152,
+      "ctx": 262144,
       "np": 1,
       "alias": "qwen27b-q3",
       "extra_args": [
         "-ngl",
         "999",
         "-ts",
-        "17,47",
+        "11,15",
         "-mg",
         "0",
         "-lm",
@@ -530,13 +530,13 @@
         "8",
         "--jinja"
       ],
-      "notes": "Abliterated Q3 at 49k context, all-GPU with -ts 17,47 (CUDA0 RTX 3060, CUDA1 Tesla V100; 17,47 is V100-heavy). The old 47,17 value was a 3060+2060-era split and put most of the model on the 3060. No thinking-off flags are passed.",
+      "notes": "Abliterated Q3 at 256k context (native max), all-GPU with -ts 11,15 (CUDA0 RTX 3060, CUDA1 Tesla V100; V100-heavy). The old 49k context and 47,17 split were 3060+2060-era leftovers. No thinking-off flags are passed.",
       "opencode": {
         "include_in_opencode": true,
         "provider_id": "llamacpp-qwen27b",
         "model_id": "qwen27b-q3",
         "display_name": "Qwen 27B Q3 (llama)",
-        "context": 49152,
+        "context": 262144,
         "output": 65536,
         "tool_call": true,
         "provider_name": "llama.cpp Qwen 27B Q3",
@@ -555,7 +555,7 @@
         "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
       },
       "thinking": "on",
-      "launch_notes": "Abliterated Huihui Qwen 3.8 27B UD-Q3_K_XL at 49k context, all-GPU. The catalog split is -ts 17,47 with CUDA_DEVICE_ORDER=PCI_BUS_ID and no CUDA_VISIBLE_DEVICES, so CUDA0 is the RTX 3060 12 GB and CUDA1 is the Tesla V100 16 GB. That puts about 27% on the 3060 and 73% on the V100 (the faster, larger card). The previous 47,17 ratio was inherited from the 3060+2060 era, when the second GPU was a 6 GB 2060 and the split was correctly 3060-heavy; after the V100 swap it was backwards. At this 12.41 GB Q3 plus ~1.6 GB of 49k q8_0 KV and overhead (about 15.6 GB total), 17,47 lands roughly 4.1 GB on the 3060 and 11.5 GB on the V100, with comfortable headroom on both. A slightly more V100-heavy split could be tried later, but 17,47 is the corrected ratio and should not be treated as a newly benchmarked layout. Thinking-off flags are not passed.\n\nThis exact quant and split have not been llama-bench'd on the 3060 + V100. Nearby regular (non-abliterated) Q4/Q6 all-GPU figures on this pair are in the 22-25 tok/s generation range at short context (v100mmq, 2026-11-24). Expect a lighter quant to be at least as fast, but do not treat that as a measured number for this file.",
+      "launch_notes": "Abliterated Huihui Qwen 3.8 27B UD-Q3_K_XL at its native 262144-token context, all-GPU. The GGUF header reports qwen35.context_length=262144 (65 layers, 16 full-attn, hybrid SSM). The previous 49k default was a leftover from the 3060+2060 era, when total VRAM was about 18 GB. On the 12 GB + 16 GB pair, 256k with q8_0 KV is estimated at about 22.5 GB / 28.0 GB, which fits with solid headroom.\n\nThe catalog split is -ts 11,15 with CUDA_DEVICE_ORDER=PCI_BUS_ID and no CUDA_VISIBLE_DEVICES, so CUDA0 is the RTX 3060 and CUDA1 is the Tesla V100. That is the same V100-heavy ratio measured for Qwen 3.8 27B Q6 at 128k on this pair. At this estimate, 11,15 lands roughly 9.5 GB on the 3060 and 13.0 GB on the V100. The previous 17,47 correction is still the right idea at short context, but at 256k it would put about 16.5 GB on the V100 and risk an OOM. Thinking-off flags are not passed.\n\nThis exact quant, 256k context, and 11,15 split have not been llama-bench'd on the 3060 + V100. Nearby regular (non-abliterated) Q4/Q6 all-GPU figures on this pair are in the 22-25 tok/s generation range at short context (v100mmq, 2026-11-24). Expect a lighter quant to be at least as fast at short context, and slower as the 256k KV fills; do not treat those figures as a measurement of this file at 256k.",
       "vram_estimate": {
         "gpus": 2,
         "vram_budget_gb": 28.0,
@@ -564,7 +564,7 @@
         "kv_gb_per_1k_f16": 0.061035,
         "kv_swa_gb_f16": 0,
         "overhead_gb": 1.6,
-        "basis": "Abliterated Qwen 3.8 27B UD-Q3_K_XL (12.41 GB file), all-GPU, same hybrid KV as the regular 27B. Not separately measured; estimate."
+        "basis": "Abliterated Qwen 3.8 27B UD-Q3_K_XL (12.41 GB file), all-GPU, same hybrid KV as the regular 27B (16 full-attn layers of 65). Default is now native 256k with q8_0 KV. Not separately measured; estimate."
       },
       "modalities": {
         "input": [
@@ -2070,14 +2070,14 @@
       ],
       "model_key": "arete-q3",
       "port": 5007,
-      "ctx": 49152,
+      "ctx": 262144,
       "np": 1,
       "alias": "arete-q3",
       "extra_args": [
         "-ngl",
         "999",
         "-ts",
-        "17,47",
+        "11,15",
         "-mg",
         "0",
         "-lm",
@@ -2092,13 +2092,13 @@
         "8",
         "--jinja"
       ],
-      "notes": "NousResearch Arete-27B Q3_K_M at 49k context. No thinking-off flags are passed. GPU split is -ts 17,47 (CUDA0 RTX 3060, CUDA1 Tesla V100). The old 47,17 value was a leftover 3060+2060-era split.",
+      "notes": "NousResearch Arete-27B Q3_K_M at 256k context (native max), all-GPU with -ts 11,15 (CUDA0 RTX 3060, CUDA1 Tesla V100; V100-heavy). The old 49k context and 47,17 split were 3060+2060-era leftovers. No thinking-off flags are passed.",
       "opencode": {
         "include_in_opencode": true,
         "provider_id": "llamacpp-arete",
         "model_id": "arete-q3",
         "display_name": "Arete 27B Q3 (llama)",
-        "context": 49152,
+        "context": 262144,
         "output": 65536,
         "tool_call": true,
         "provider_name": "llama.cpp Arete 27B Q3",
@@ -2117,7 +2117,7 @@
         "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
       },
       "thinking": "on",
-      "launch_notes": "NousResearch Arete 27B Q3_K_M at 49k context, all-GPU with -ts 17,47, thinking not forced off. With CUDA_DEVICE_ORDER=PCI_BUS_ID and no CUDA_VISIBLE_DEVICES, CUDA0 is the RTX 3060 and CUDA1 is the Tesla V100, so 17,47 is V100-heavy. The previous 47,17 split was a leftover from the 3060+2060 era and put most of the model on the 3060. A dense 27B in the same size class as the Qwen 27B Q3/Q4 fits.\n\nThis exact model and split have not been llama-bench'd on the 3060 + V100. The closest measured dense-27B figures on this pair are regular Qwen 3.8 27B UD-Q4_K_XL and UD-Q6_K on v100mmq (2026-11-24): about 25.0 and 21.7 gen tok/s at depth 0. Those are different files and a different split, so they are only a rough class reference, not a measurement of Arete.",
+      "launch_notes": "NousResearch Arete 27B Q3_K_M at its native 262144-token context, all-GPU with -ts 11,15, thinking not forced off. The GGUF header reports qwen35.context_length=262144 (64 layers, 16 full-attn, hybrid SSM, same KV class as Qwen 3.8 27B). The previous 49k default and 47,17 split were leftovers from the 3060+2060 era. On the 12 GB + 16 GB pair, 256k with q8_0 KV is estimated at about 22.4 GB / 28.0 GB. With CUDA_DEVICE_ORDER=PCI_BUS_ID and no CUDA_VISIBLE_DEVICES, 11,15 is V100-heavy and lands roughly 9.5 GB on the 3060 and 12.9 GB on the V100. 17,47 would overfill the V100 at this context. A dense 27B in the same size class as the Qwen 27B Q3 fits.\n\nThis exact model, 256k context, and 11,15 split have not been llama-bench'd on the 3060 + V100. The closest measured dense-27B figures on this pair are regular Qwen 3.8 27B UD-Q4_K_XL and UD-Q6_K on v100mmq (2026-11-24): about 25.0 and 21.7 gen tok/s at depth 0. Those are different files, a different split, and short context, so they are only a rough class reference, not a measurement of Arete at 256k.",
       "vram_estimate": {
         "gpus": 2,
         "vram_budget_gb": 28.0,
@@ -2126,7 +2126,7 @@
         "kv_gb_per_1k_f16": 0.061035,
         "kv_swa_gb_f16": 0,
         "overhead_gb": 1.6,
-        "basis": "Arete 27B Q3_K_M 12.26 GB file, all-GPU, same 16 full-attn hybrid KV as Qwen 3.8 27B. Not measured on this rig; estimate from file size + KV + overhead."
+        "basis": "Arete 27B Q3_K_M 12.26 GB file, all-GPU, same 16 full-attn hybrid KV as Qwen 3.8 27B. Default is now native 256k with q8_0 KV. Not measured on this rig; estimate from file size + KV + overhead."
       },
       "modalities": {
         "input": [
