@@ -1635,7 +1635,7 @@
       ],
       "model_key": "bonsai-ptq1",
       "port": 5030,
-      "ctx": 8192,
+      "ctx": 131072,
       "np": 1,
       "alias": "bonsai",
       "extra_args": [
@@ -1670,13 +1670,13 @@
         "--reasoning-max-tokens-floor",
         "8192"
       ],
-      "notes": "Requires the PrismML backend. Optional tensor split can be added at launch time. Thinking on at xhigh.",
+      "notes": "Requires the PrismML backend. Native context is 262144; default is 131072 with q8_0 KV so it fits comfortably on a single 16 GB GPU (optional -ts for both cards). Thinking on at xhigh.",
       "opencode": {
         "include_in_opencode": true,
         "provider_id": "llamacpp-bonsai",
         "model_id": "bonsai",
         "display_name": "Ternary Bonsai 2.5 27B (llama)",
-        "context": 8192,
+        "context": 131072,
         "output": 65536,
         "tool_call": true,
         "provider_name": "llama.cpp Ternary Bonsai 2.5 27B"
@@ -1687,7 +1687,7 @@
         "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
       },
       "thinking": "on",
-      "launch_notes": "Ternary Bonsai 2.5 27B PTQ1 via the PrismML llama.cpp fork (required). Interactive, thinking on at xhigh, default 8k context, optional tensor split at launch time. This is a specialty model, not the everyday chat default.\n\nIt has not been llama-bench'd or chat-timed on the RTX 3060 + Tesla V100 pair. Existing Bonsai notes on this machine are from a different effort (Android / Pixel 7 and an x86 CPU sanity check) and are not speeds for this GPU setup. Treat performance as unknown until someone runs a bench here.",
+      "launch_notes": "Ternary Bonsai 2.5 27B PTQ1 via the PrismML llama.cpp fork (required). Interactive, thinking on at xhigh. The GGUF native context is 262144; the catalog default is 131072 with q8_0 KV and flash-attn on (PrismML supports -ctk/-ctv q8_0 and -fa on). Estimated VRAM at this default is about 10.8 GB, so it fits cleanly on a 16 GB V100 or on the 28 GB 3060+V100 pair. Optional tensor split can be added at launch time. 256k (the native max) is estimated at about 15.1 GB and is tight on a single 16 GB card. This is a specialty model, not the everyday chat default.\n\nIt has not been llama-bench'd or chat-timed on the RTX 3060 + Tesla V100 pair. Existing Bonsai notes on this machine are from a different effort (Android / Pixel 7 and an x86 CPU sanity check) and are not speeds for this GPU setup. Treat performance as unknown until someone runs a bench here.",
       "vram_estimate": {
         "gpus": 1,
         "vram_budget_gb": 28.0,
@@ -1696,7 +1696,7 @@
         "kv_gb_per_1k_f16": 0.061035,
         "kv_swa_gb_f16": 0,
         "overhead_gb": 1.0,
-        "basis": "Ternary Bonsai 2.5 27B PTQ1 5.58 GB file (Qwen3.5 hybrid, 16 full-attn layers like the 27B dense models). Default catalog flags have no -ts (single-GPU budget 16 GB). Not measured on the 3060+V100; estimate from file size + KV + overhead."
+        "basis": "Ternary Bonsai 2.5 27B PTQ1 5.58 GB file (Qwen3.5 hybrid, 16 full-attn layers like the 27B dense models). Native context 262144. Default catalog context is 131072 with q8_0 KV and no -ts (single-GPU budget 16 GB, estimate ~10.8 GB). Not measured on the 3060+V100; estimate from file size + KV + overhead."
       }
     },
     {
