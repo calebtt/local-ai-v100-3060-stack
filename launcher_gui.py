@@ -7,7 +7,9 @@ A conda or miniforge Python usually lacks those bindings and a crisp Xft font.
 """
 from __future__ import annotations
 
+import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -44,6 +46,211 @@ textview.mono text {
   font-family: monospace;
 }
 """
+
+
+
+# Field labels shown in the Parameters pane (plain ASCII, default GTK font).
+PARAM_FIELDS = (
+    ("ctx", "Context size"),
+    ("thinking", "Thinking"),
+    ("port", "Port"),
+    ("np", "Parallel slots (-np)"),
+    ("split", "GPU split (-ts)"),
+    ("kv", "KV cache"),
+    ("output", "Output cap"),
+    ("moe", "MoE CPU offload"),
+)
+
+_VALUED_FLAGS = {
+    "-ts",
+    "--tensor-split",
+    "-ncmoe",
+    "--n-cpu-moe",
+    "-ot",
+    "--override-tensor",
+    "-ctk",
+    "--cache-type-k",
+    "-ctv",
+    "--cache-type-v",
+    "--reasoning",
+    "--reasoning-budget",
+    "--reasoning-format",
+    "--reasoning-effort",
+    "--reasoning-max-tokens-floor",
+    "--chat-template-kwargs",
+    "-fit",
+    "--fit",
+    "-c",
+    "--ctx-size",
+    "--port",
+    "-p",
+    "-np",
+    "--parallel",
+    "-ngl",
+    "--n-gpu-layers",
+}
+
+
+def _parse_extra_args(extra_args: list[str] | None) -> tuple[dict[str, str], set[str], list[str]]:
+    """Return (valued_flags, bare_flags, override-tensor values) from catalog extra_args."""
+    values: dict[str, str] = {}
+    flags: set[str] = set()
+    overrides: list[str] = []
+    args = [str(a) for a in (extra_args or [])]
+    i = 0
+    while i < len(args):
+        token = args[i]
+        if token.startswith("--") and "=" in token:
+            key, _, val = token.partition("=")
+            if key in ("-ot", "--override-tensor"):
+                overrides.append(val)
+            else:
+                values[key] = val
+            i += 1
+            continue
+        takes_value = token in _VALUED_FLAGS
+        if takes_value and i + 1 < len(args) and not args[i + 1].startswith("-"):
+            val = args[i + 1]
+            if token in ("-ot", "--override-tensor"):
+                overrides.append(val)
+            else:
+                values[token] = val
+            i += 2
+            continue
+        flags.add(token)
+        i += 1
+    return values, flags, overrides
+
+
+def _chat_template_kwargs(values: dict[str, str]) -> dict[str, Any]:
+    raw = values.get("--chat-template-kwargs")
+    if not raw:
+        return {}
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _format_thinking(config: dict[str, Any], values: dict[str, str], flags: set[str]) -> str:
+    kwargs = _chat_template_kwargs(values)
+    reasoning = str(values.get("--reasoning") or "").strip().lower()
+    budget = str(values.get("--reasoning-budget") or "").strip()
+    effort = values.get("--reasoning-effort") or kwargs.get("reasoning_effort")
+    if isinstance(effort, str):
+        effort = effort.strip()
+    enable = kwargs.get("enable_thinking")
+
+    if reasoning in {"off", "0", "false"} or enable is False:
+        return "off"
+    if budget and budget not in {"0", "off"}:
+        return f"on (budget {budget})"
+    if effort:
+        return f"on ({effort})"
+    if kwargs.get("medium_effort") is True:
+        return "on (medium)"
+    if reasoning in {"on", "1", "true"} or enable is True:
+        return "on"
+    field = str(config.get("thinking") or "on").strip().lower()
+    if field in {"off", "false", "0"}:
+        return "off"
+    if field in {"on", "true", "1"}:
+        return "on"
+    return field
+
+
+def _format_split(values: dict[str, str], flags: set[str]) -> str:
+    ts = values.get("-ts") or values.get("--tensor-split")
+    fit = str(values.get("-fit") or values.get("--fit") or "").strip().lower()
+    fit_on = fit in {"on", "1", "true"} or "-fit" in flags or "--fit" in flags
+    if ts and fit_on:
+        return f"{ts} (--fit)"
+    if ts:
+        return ts
+    if fit_on:
+        return "auto (--fit)"
+    return "single GPU"
+
+
+def _format_kv(values: dict[str, str], flags: set[str]) -> str:
+    ctk = values.get("-ctk") or values.get("--cache-type-k")
+    ctv = values.get("-ctv") or values.get("--cache-type-v")
+    if ctk and ctv and ctk != ctv:
+        text = f"k={ctk}, v={ctv}"
+    elif ctk or ctv:
+        text = ctk or ctv
+    else:
+        text = "f16 (default)"
+    if "--kv-unified-per-slot" in flags or "--kv-unified-per-slot" in values:
+        text += " (unified per slot)"
+    elif "--kv-unified" in flags or "--kv-unified" in values:
+        text += " (unified)"
+    return text
+
+
+def _format_override(ot: str) -> str:
+    ot = ot.strip()
+    dest_m = re.search(r"=(CUDA\d+|CPU|GPU\d+)\s*$", ot, re.IGNORECASE)
+    dest = dest_m.group(1) if dest_m else ""
+    alt = re.search(r"blk\\\.\(([0-9](?:\|[0-9])+)\)", ot)
+    if alt:
+        nums = sorted(int(x) for x in alt.group(1).split("|"))
+        if nums and nums == list(range(nums[0], nums[-1] + 1)):
+            span = f"blk.{nums[0]}-{nums[-1]}"
+        else:
+            span = "blk." + ",".join(str(n) for n in nums)
+        kind = "exps" if "exps" in ot else "tensors"
+        if dest:
+            return f"pin {span} {kind}={dest}"
+        return f"pin {span}"
+    if re.search(r"(^|[;,])exps=CPU$", ot) or ot == "exps=CPU":
+        return "exps=CPU"
+    return ot
+
+
+def _format_moe(values: dict[str, str], overrides: list[str]) -> str:
+    parts: list[str] = []
+    ncmoe = values.get("-ncmoe") or values.get("--n-cpu-moe")
+    ot_parts = [_format_override(ot) for ot in overrides]
+    if ncmoe is not None and str(ncmoe) != "0":
+        parts.append(f"-ncmoe {ncmoe}")
+    parts.extend(ot_parts)
+    if not parts:
+        return "all GPU"
+    return ", ".join(parts)
+
+
+def summarize_launch_params(config: dict[str, Any]) -> dict[str, str]:
+    """Derive compact Parameter-pane values from a catalog config. Never returns '?'."""
+    values, flags, overrides = _parse_extra_args(config.get("extra_args"))
+    ctx = config.get("ctx")
+    if ctx is None:
+        ctx = values.get("-c") or values.get("--ctx-size") or "N/A"
+    ctx_text = str(ctx)
+    if "--kv-unified-per-slot" in flags:
+        ctx_text = f"{ctx_text}/slot"
+    port = config.get("port")
+    if port is None:
+        port = values.get("--port") or values.get("-p") or "N/A"
+    np_val = config.get("np")
+    if np_val is None:
+        np_val = values.get("-np") or values.get("--parallel") or "1"
+    output = config.get("output_limit")
+    if output is None or output == "":
+        output_text = "N/A"
+    else:
+        output_text = str(output)
+    return {
+        "ctx": ctx_text,
+        "thinking": _format_thinking(config, values, flags),
+        "port": str(port),
+        "np": str(np_val),
+        "split": _format_split(values, flags),
+        "kv": _format_kv(values, flags),
+        "output": output_text,
+        "moe": _format_moe(values, overrides),
+    }
 
 
 class LauncherApp:
@@ -181,6 +388,29 @@ class LauncherApp:
         details_inner.pack_start(backend_row, False, False, 0)
         right.pack_start(details, False, False, 0)
 
+        params = Gtk.Frame(label="Parameters")
+        params_inner = Gtk.Grid()
+        params_inner.set_column_spacing(10)
+        params_inner.set_row_spacing(4)
+        params_inner.set_border_width(8)
+        params_inner.set_column_homogeneous(False)
+        params.add(params_inner)
+        self._param_entries: dict[str, Gtk.Entry] = {}
+        for index, (key, title) in enumerate(PARAM_FIELDS):
+            row, col = divmod(index, 2)
+            label = Gtk.Label(label=f"{title}:", xalign=1)
+            label.set_halign(Gtk.Align.END)
+            entry = Gtk.Entry()
+            entry.set_editable(False)
+            entry.set_sensitive(False)
+            entry.set_hexpand(True)
+            entry.set_width_chars(16)
+            # Default GTK font and size; fields are read-only and grayed out.
+            self._param_entries[key] = entry
+            params_inner.attach(label, col * 2, row, 1, 1)
+            params_inner.attach(entry, col * 2 + 1, row, 1, 1)
+        right.pack_start(params, False, False, 0)
+
         notes_frame = Gtk.Frame(label="Launch Notes")
         notes_inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         notes_inner.set_border_width(6)
@@ -290,6 +520,7 @@ class LauncherApp:
         config = self._selected_config()
         if not config:
             self._set_text(self.notes, "Select a configuration to see launch notes.")
+            self._fill_params(None)
             return
         backends = list(config["compatible_backends"])
         default = config["default_backend"]
@@ -344,6 +575,15 @@ class LauncherApp:
         if plan["mmproj"]:
             lines.append(f"mmproj: {'OK' if mm_ok else 'MISSING'}")
         self._set_text(self.preview, "\n".join(lines))
+        self._fill_params(config)
+
+    def _fill_params(self, config: dict[str, Any] | None) -> None:
+        summary = summarize_launch_params(config) if config else {key: "" for key, _title in PARAM_FIELDS}
+        for key, _title in PARAM_FIELDS:
+            entry = self._param_entries.get(key)
+            if entry is None:
+                continue
+            entry.set_text(summary.get(key) or "")
 
     def _set_text(self, view: Gtk.TextView, text: str) -> None:
         view.get_buffer().set_text(text or "")
