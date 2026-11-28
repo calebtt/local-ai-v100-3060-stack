@@ -31,6 +31,28 @@
       "default_bin": "build/bin/llama-server",
       "notes": "Pinned upstream snapshot that includes PR #32504 (V100 MoE MMQ). No local source patches. Preferred binary for Bolt, Qwen MoE, and most dense models. On this hardware Bolt prompt speed improved about 35-39% vs an older 70;75;86 build, with generation unchanged. Keep q8_0 KV; f16 KV can OOM on the V100 at 32k with Bolt."
     },
+    "v100mmq-fa256": {
+      "name": "llama.cpp V100 MMQ + Volta FA head-dim-256 patch",
+      "repo": "https://github.com/ggml-org/llama.cpp",
+      "commit": "af5c58347fdbc2cd19e65b278e81c8f528f8a175",
+      "tag": "b12667-12-gaf5c58347",
+      "patches": [
+        "patches/fa256-volta-nbatchV2-af5c58347.patch"
+      ],
+      "generator": "Ninja",
+      "cmake_flags": [
+        "-DCMAKE_BUILD_TYPE=Release",
+        "-DGGML_CUDA=ON",
+        "-DCMAKE_CUDA_ARCHITECTURES=70-real;86-real",
+        "-DGGML_CUDA_NCCL=OFF",
+        "-DGGML_NATIVE=ON",
+        "-DGGML_CUDA_FA=ON",
+        "-DBUILD_SHARED_LIBS=ON",
+        "-DLLAMA_CURL=OFF"
+      ],
+      "default_bin": "build/bin/llama-server",
+      "notes": "Same pin as v100mmq (PR #32504), plus a one-line Volta flash-attention fix for head-dim-256 models (issue #32810): nbatch_V2 64 -> 128 in the CONFIG_CASE(256,256,...) row of fattn-mma-f16.cuh. On this 3060 + V100, Qwen 27B Q4 llama-bench prompt speed at depth 32k rose from 327 to 705 tok/s (2.15x), with identical perplexity (2.6355). Prefer this backend for head-dim-256 configs (Qwen 27B, Flash-Next, Qwen 3.6, Gemma 4). The unpatched v100mmq tree is left unchanged."
+    },
     "kolibri": {
       "name": "llama.cpp + Kolibri-1.1 (PR #32891)",
       "repo": "https://github.com/ggml-org/llama.cpp",
@@ -234,6 +256,105 @@
         "kv_swa_gb_f16": 0,
         "overhead_gb": 1.5,
         "basis": "All-GPU 24GB IQ2_XXS (20.51 GB file, -ncmoe 0). Hybrid Mamba + 8 full-attn layers. llama-bench peak ~22.1 GB at 32k q8_0 KV; 128k adds ~0.5 GB of q8_0 KV. Estimate, with ~1.5 GB compute/CUDA overhead."
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "id": "bolt-fast-128k-dflash3",
+      "name": "Nemotron Bolt 24GB (128k, DFlash n=3, interactive)",
+      "category": "interactive",
+      "default_backend": "v100mmq",
+      "compatible_backends": [
+        "v100mmq"
+      ],
+      "model_key": "bolt-24gb",
+      "port": 5010,
+      "ctx": 131072,
+      "np": 1,
+      "alias": "bolt-fast-dflash3",
+      "extra_args": [
+        "-ngl",
+        "999",
+        "-ncmoe",
+        "0",
+        "-ts",
+        "11,16",
+        "-sm",
+        "layer",
+        "-mg",
+        "0",
+        "-lm",
+        "none",
+        "-fa",
+        "on",
+        "-ctk",
+        "q8_0",
+        "-ctv",
+        "q8_0",
+        "-t",
+        "8",
+        "--jinja",
+        "-b",
+        "2048",
+        "-ub",
+        "512",
+        "--temp",
+        "1.0",
+        "--top-p",
+        "0.95",
+        "--spec-type",
+        "draft-dflash",
+        "--spec-draft-model",
+        "{model:bolt-24gb-lilicorr}",
+        "--spec-draft-ngl",
+        "999",
+        "--spec-draft-device",
+        "CUDA0",
+        "--spec-draft-n-max",
+        "3"
+      ],
+      "notes": "Copy of bolt-fast-128k with LiLiCorr DFlash drafter (n=3). Uses -ub 512 and --spec-draft-device CUDA0 so the drafter sits on the 3060; the V100 OOMs at 128k if the drafter lands there or if -ub stays 2048. On this hardware (2026-11-27) n=3 was the best draft length: about 73.4 gen tok/s vs 50.5 without a drafter at the same -ub 512 (~+45%), with draft acceptance around 0.69. Prompt speed dropped from about 1043 to 832 tok/s. V100 headroom is only about 0.4-0.7 GB at 128k. Thinking stays on (default high). Do not pass --reasoning off. The original bolt-fast-128k entry is unchanged.",
+      "opencode": {
+        "include_in_opencode": true,
+        "provider_id": "llamacpp-bolt-fast-dflash3",
+        "model_id": "bolt-fast-dflash3",
+        "display_name": "Nemotron Bolt 24GB DFlash n=3 (llama)",
+        "context": 131072,
+        "output": 65536,
+        "tool_call": true,
+        "provider_name": "Nemotron Bolt 24GB DFlash n=3 (llama)",
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        }
+      },
+      "output_limit": 65536,
+      "host": "127.0.0.1",
+      "env": {
+        "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
+      },
+      "thinking": "on",
+      "launch_notes": "Everyday chat and OpenCode agent workhorse on this rig. The 24GB IQ2_XXS file sits fully on the 3060 + V100 (no experts in RAM), so generation stays GPU-bound and snappy. Thinking stays on (default high). This is the profile to pick for planning, coding, and general local use; 128k context is available, but most chats will not fill it.\n\nMeasured on this 3060 + V100 (q8_0 KV, -ts 11,16, all-GPU). llama-bench with the recommended v100mmq build (af5c58347, PR #32504) on 2026-11-23: prompt 748 tok/s and generation 53.7 tok/s at depth 0; 676 / 47.1 tok/s at 32k. Versus the older a91eab6 build, prompt rose about 35-39% and generation was unchanged. An earlier 2026-11-20 a91eab6 table was 545 / 54.3 at depth 0 and 508 / 47.0 at 32k. Keep q8_0 KV: f16 KV ran out of memory on the V100 at 32k.\n\nUse the v100mmq backend. Do not run this at the same time as any other local model; the pair cannot hold two. Same port as the np4 batch profile.\n\nThis is a new DFlash speculative-decoding copy, not a replacement of bolt-fast-128k. It keeps the same 128k all-GPU layout but sets -ub 512 and adds --spec-type draft-dflash with the LiLiCorr drafter GGUF on CUDA0 (the 3060) at --spec-draft-n-max 3. A 2026-11-27 test of a 9.6k-token prompt measured 73.4 gen tok/s and 0.69 acceptance at n=3, versus 50.5 tok/s with no drafter and -ub 512 (the current -ub 2048 baseline was 49.9 gen / 1100 prompt). Prompt speed with the drafter was about 832 tok/s. n=2 and n=4 were slower (64 and 69 tok/s). VRAM at the end of the n=3 run was about 10501 MiB on the 3060 and 15708 MiB on the V100 \u2014 tight. 128k still fit, so no 65k fallback is needed. Thinking stays on.",
+      "vram_estimate": {
+        "gpus": 2,
+        "vram_budget_gb": 28.0,
+        "vram_budget_single_gb": 16.0,
+        "weights_vram_gb": 20.51,
+        "kv_gb_per_1k_f16": 0.007629,
+        "kv_swa_gb_f16": 0,
+        "overhead_gb": 2.7,
+        "basis": "All-GPU 24GB IQ2_XXS (20.51 GB file, -ncmoe 0). Hybrid Mamba + 8 full-attn layers. llama-bench peak ~22.1 GB at 32k q8_0 KV; 128k adds ~0.5 GB of q8_0 KV. Estimate, with ~1.5 GB compute/CUDA overhead. DFlash n=3 + -ub 512 + drafter on CUDA0 measured about 10501 / 15708 MiB at the end of a 128k-configured 9.6k-prompt run (2026-11-27). V100 headroom is only about 0.4-0.7 GB."
       },
       "modalities": {
         "input": [
@@ -498,6 +619,168 @@
       }
     },
     {
+      "id": "qwen27b-q4-fa256",
+      "name": "Qwen 3.8 27B UD-Q4_K_XL (interactive, fa256)",
+      "category": "interactive",
+      "default_backend": "v100mmq-fa256",
+      "compatible_backends": [
+        "v100mmq-fa256"
+      ],
+      "model_key": "qwen27b-q4",
+      "port": 5006,
+      "ctx": 131072,
+      "np": 1,
+      "alias": "qwen27b-regular-q4-fa256",
+      "extra_args": [
+        "-ngl",
+        "99",
+        "-ts",
+        "11,15",
+        "-mg",
+        "0",
+        "-lm",
+        "none",
+        "-fa",
+        "on",
+        "-ctk",
+        "q8_0",
+        "-ctv",
+        "q8_0",
+        "-t",
+        "8",
+        "--jinja",
+        "--chat-template-kwargs",
+        "{\"reasoning_effort\":\"medium\"}"
+      ],
+      "notes": "Everyday Q4 at 128k, all-GPU with -ts 11,15. Thinking on at medium. The old 32k / --fit / 44,20 flag set was a 3060+2060-era leftover. Uses the v100mmq-fa256 backend (same af5c58347 pin as v100mmq, plus the Volta FA head-dim-256 nbatch_V2 64->128 patch, issue #32810). On this 3060 + V100, Qwen 27B Q4 llama-bench prompt speed at depth 32k rose from 327 to 705 tok/s (2.15x) with identical perplexity. The original unpatched catalog entry is unchanged.",
+      "opencode": {
+        "include_in_opencode": true,
+        "provider_id": "llamacpp-qwen27b-regular-fa256",
+        "model_id": "qwen27b-regular-q4-fa256",
+        "display_name": "Qwen 27B Q4 fa256 (llama)",
+        "context": 131072,
+        "output": 65536,
+        "tool_call": true,
+        "provider_name": "llama.cpp Qwen 27B Q4 fa256",
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        }
+      },
+      "output_limit": 65536,
+      "host": "127.0.0.1",
+      "env": {
+        "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
+      },
+      "thinking": "on",
+      "launch_notes": "Lighter everyday Qwen 3.8 27B (UD-Q4_K_XL) at 128k, fully on GPU with -ts 11,15, thinking on at medium. Use this when you want Qwen at long context without the heavier Q6 file. The previous 32k default, --fit on, and -ts 44,20 were leftovers from the 3060+2060 era, when the 16.69 GB Q4 did not fit cleanly in about 18 GB of VRAM. On the 12 GB + 16 GB pair, 128k with q8_0 KV is estimated at about 22.6 GB / 28.0 GB. With CUDA_DEVICE_ORDER=PCI_BUS_ID and no CUDA_VISIBLE_DEVICES, 11,15 is V100-heavy and lands roughly 9.6 GB on the 3060 and 13.1 GB on the V100, with solid headroom on both. --fit is not used; this matches the all-GPU 11,15 layout of the Q6 128k and Q4 np4 configs. The default backend is v100mmq (llama-baseline remains selectable).\n\nAll-GPU llama-bench of the same Q4 file on v100mmq (2026-11-24, -ts 11/15, depth 0) measured 760 prompt / 25.0 gen tok/s. That bench now matches this launcher's split, but it is still a short-context (depth 0) figure, not a full 128k fill. Q4 thinking-off labelling (v100mmq, 8 chunks) was about 18.1 labels/min; thinking-on was 3.72 labels/min because outputs grew from ~68 tokens to ~808.\n\nThis is a copy of the unpatched profile that pins the v100mmq-fa256 backend. The one-line Volta flash-attention patch (issue #32810, nbatch_V2 64->128) speeds long-context prefill for head-dim-256 models; a 2026-11-27 Qwen 27B Q4 llama-bench on this 3060 + V100 went from 327 to 705 tok/s at pp2048 depth 32k (2.15x), 529 to 783 at depth 16k, with unchanged perplexity (2.6355) and byte-identical greedy outputs. Use this instead of the original entry when you want the patched build. The original entry and the unpatched v100mmq tree are left as they were.",
+      "vram_estimate": {
+        "gpus": 2,
+        "vram_budget_gb": 28.0,
+        "vram_budget_single_gb": 16.0,
+        "weights_vram_gb": 16.69,
+        "kv_gb_per_1k_f16": 0.061035,
+        "kv_swa_gb_f16": 0,
+        "overhead_gb": 1.7,
+        "basis": "Qwen 3.8 27B UD-Q4_K_XL (16.69 GB file), all-GPU with -ts 11,15, same 16 full-attn hybrid KV as Q6. Default is now 128k with q8_0 KV. No after-load server measurement at 128k for this interactive profile; estimate from file size + KV + overhead."
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "id": "qwen27b-q4-mtp3",
+      "name": "Qwen 3.8 27B UD-Q4_K_XL (interactive, MTP n=3, fa256)",
+      "category": "interactive",
+      "default_backend": "v100mmq-fa256",
+      "compatible_backends": [
+        "v100mmq-fa256"
+      ],
+      "model_key": "qwen27b-q4",
+      "port": 5006,
+      "ctx": 131072,
+      "np": 1,
+      "alias": "qwen27b-regular-q4-mtp3",
+      "extra_args": [
+        "-ngl",
+        "99",
+        "-ts",
+        "11,15",
+        "-mg",
+        "0",
+        "-lm",
+        "none",
+        "-fa",
+        "on",
+        "-ctk",
+        "q8_0",
+        "-ctv",
+        "q8_0",
+        "-t",
+        "8",
+        "--jinja",
+        "--chat-template-kwargs",
+        "{\"reasoning_effort\":\"medium\"}",
+        "--spec-type",
+        "draft-mtp",
+        "--spec-draft-n-max",
+        "3"
+      ],
+      "notes": "Everyday Q4 at 128k, all-GPU with -ts 11,15. Thinking on at medium. The old 32k / --fit / 44,20 flag set was a 3060+2060-era leftover. Uses the v100mmq-fa256 backend (same af5c58347 pin as v100mmq, plus the Volta FA head-dim-256 nbatch_V2 64->128 patch, issue #32810). On this 3060 + V100, Qwen 27B Q4 llama-bench prompt speed at depth 32k rose from 327 to 705 tok/s (2.15x) with identical perplexity. The original unpatched catalog entry is unchanged. Adds --spec-type draft-mtp --spec-draft-n-max 3. On this hardware (2026-11-27, 9.6k prompt, thinking on at medium) decode was about 2.3x the no-spec baseline (51.4 vs 21.9 tok/s at temp 0.6) at the cost of about 13% slower prompt processing and about 1.7 GB more V100 VRAM (around 15.5 GB used, only about 0.9 GB free at 128k). MTP outputs can diverge slightly from no-spec runs but stayed coherent. Not for the Q6 128k profile, which has no VRAM headroom.",
+      "opencode": {
+        "include_in_opencode": true,
+        "provider_id": "llamacpp-qwen27b-regular-mtp3",
+        "model_id": "qwen27b-regular-q4-mtp3",
+        "display_name": "Qwen 27B Q4 MTP n=3 fa256 (llama)",
+        "context": 131072,
+        "output": 65536,
+        "tool_call": true,
+        "provider_name": "llama.cpp Qwen 27B Q4 MTP n=3 fa256",
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        }
+      },
+      "output_limit": 65536,
+      "host": "127.0.0.1",
+      "env": {
+        "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
+      },
+      "thinking": "on",
+      "launch_notes": "Lighter everyday Qwen 3.8 27B (UD-Q4_K_XL) at 128k, fully on GPU with -ts 11,15, thinking on at medium. Use this when you want Qwen at long context without the heavier Q6 file. The previous 32k default, --fit on, and -ts 44,20 were leftovers from the 3060+2060 era, when the 16.69 GB Q4 did not fit cleanly in about 18 GB of VRAM. On the 12 GB + 16 GB pair, 128k with q8_0 KV is estimated at about 22.6 GB / 28.0 GB. With CUDA_DEVICE_ORDER=PCI_BUS_ID and no CUDA_VISIBLE_DEVICES, 11,15 is V100-heavy and lands roughly 9.6 GB on the 3060 and 13.1 GB on the V100, with solid headroom on both. --fit is not used; this matches the all-GPU 11,15 layout of the Q6 128k and Q4 np4 configs. The default backend is v100mmq (llama-baseline remains selectable).\n\nAll-GPU llama-bench of the same Q4 file on v100mmq (2026-11-24, -ts 11/15, depth 0) measured 760 prompt / 25.0 gen tok/s. That bench now matches this launcher's split, but it is still a short-context (depth 0) figure, not a full 128k fill. Q4 thinking-off labelling (v100mmq, 8 chunks) was about 18.1 labels/min; thinking-on was 3.72 labels/min because outputs grew from ~68 tokens to ~808.\n\nThis is a copy of the unpatched profile that pins the v100mmq-fa256 backend. The one-line Volta flash-attention patch (issue #32810, nbatch_V2 64->128) speeds long-context prefill for head-dim-256 models; a 2026-11-27 Qwen 27B Q4 llama-bench on this 3060 + V100 went from 327 to 705 tok/s at pp2048 depth 32k (2.15x), 529 to 783 at depth 16k, with unchanged perplexity (2.6355) and byte-identical greedy outputs. Use this instead of the original entry when you want the patched build. The original entry and the unpatched v100mmq tree are left as they were. This entry also enables Qwen MTP speculative decoding (--spec-type draft-mtp --spec-draft-n-max 3). A 2026-11-27 smoke of a 9.6k-token coding prompt with thinking on measured about 51 tok/s generate (temp 0.6, n=3) versus 22 tok/s without spec, with draft acceptance around 0.75. Prompt speed dropped from about 887 to 770 tok/s. V100 VRAM ended around 15512 MiB / 16384, so 128k is tight. Prefer n=3 (or n=4, which was slightly faster on a greedy run) over n=2.",
+      "vram_estimate": {
+        "gpus": 2,
+        "vram_budget_gb": 28.0,
+        "vram_budget_single_gb": 16.0,
+        "weights_vram_gb": 16.69,
+        "kv_gb_per_1k_f16": 0.061035,
+        "kv_swa_gb_f16": 0,
+        "overhead_gb": 3.4,
+        "basis": "Qwen 3.8 27B UD-Q4_K_XL (16.69 GB file), all-GPU with -ts 11,15, same 16 full-attn hybrid KV as Q6. Default is now 128k with q8_0 KV. No after-load server measurement at 128k for this interactive profile; estimate from file size + KV + overhead. MTP n=3 adds about 1.7 GB on the V100 versus the no-spec Q4 128k profile (measured 15512 MiB used / 16384 on 2026-11-27). Headroom is only about 0.9 GB."
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
       "id": "qwen27b-q3",
       "name": "Qwen 3.8 27B abliterated UD-Q3_K_XL (interactive)",
       "category": "interactive",
@@ -636,6 +919,85 @@
         "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
       },
       "launch_notes": "Batch labelling with regular Qwen 3.8 27B UD-Q4_K_XL: 128k context, 4 slots, v100mmq, thinking on at medium in this catalog entry. Good when you want Qwen labels rather than Bolt/Qwen3.6 throughput. Shares no port with the everyday Q4 profile (this one is 5016).\n\nAll-GPU llama-bench of this file on v100mmq (2026-11-24, -ts 11/15, depth 0): 760 prompt / 25.0 gen tok/s. Labelling on this build with thinking off was about 18.1 labels/min (~13.2 s mean latency, ~68 output tokens). The same setup with thinking on dropped to 3.72 labels/min (~54 s, ~808 output tokens). Old vs v100mmq builds did not differ meaningfully on that labelling test.",
+      "vram_estimate": {
+        "gpus": 2,
+        "vram_budget_gb": 28.0,
+        "vram_budget_single_gb": 16.0,
+        "weights_vram_gb": 16.69,
+        "kv_gb_per_1k_f16": 0.061035,
+        "kv_swa_gb_f16": 0,
+        "overhead_gb": 1.8,
+        "basis": "Same Q4 27B weights as the 128k interactive profile, 128k total KV pool split across 4 slots (llama-server -c is the total, not per slot). Estimate."
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "id": "qwen27b-q4-np4-fa256",
+      "name": "Qwen 3.8 27B UD-Q4_K_XL (np4 batch, fa256)",
+      "category": "batch",
+      "default_backend": "v100mmq-fa256",
+      "compatible_backends": [
+        "v100mmq-fa256"
+      ],
+      "model_key": "qwen27b-q4",
+      "port": 5016,
+      "ctx": 131072,
+      "np": 4,
+      "alias": "qwen27b-q4-np4-fa256",
+      "extra_args": [
+        "-ngl",
+        "99",
+        "-ts",
+        "11,15",
+        "-mg",
+        "0",
+        "-lm",
+        "none",
+        "-fa",
+        "on",
+        "-ctk",
+        "q8_0",
+        "-ctv",
+        "q8_0",
+        "-t",
+        "8",
+        "--jinja",
+        "--chat-template-kwargs",
+        "{\"reasoning_effort\":\"medium\"}"
+      ],
+      "thinking": "on",
+      "notes": "128k shared across 4 slots on the v100mmq build. Thinking stays on at medium for this catalog entry. Uses the v100mmq-fa256 backend (same af5c58347 pin as v100mmq, plus the Volta FA head-dim-256 nbatch_V2 64->128 patch, issue #32810). On this 3060 + V100, Qwen 27B Q4 llama-bench prompt speed at depth 32k rose from 327 to 705 tok/s (2.15x) with identical perplexity. The original unpatched catalog entry is unchanged.",
+      "opencode": {
+        "include_in_opencode": false,
+        "provider_id": "llamacpp-qwen27b-q4-np4-fa256",
+        "model_id": "qwen27b-q4-np4-fa256",
+        "display_name": "Qwen 27B Q4 np4 fa256 (llama)",
+        "context": 131072,
+        "output": 65536,
+        "tool_call": true,
+        "provider_name": "llama.cpp Qwen 27B Q4 np4 fa256",
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        }
+      },
+      "output_limit": 65536,
+      "host": "127.0.0.1",
+      "env": {
+        "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
+      },
+      "launch_notes": "Batch labelling with regular Qwen 3.8 27B UD-Q4_K_XL: 128k context, 4 slots, v100mmq, thinking on at medium in this catalog entry. Good when you want Qwen labels rather than Bolt/Qwen3.6 throughput. Shares no port with the everyday Q4 profile (this one is 5016).\n\nAll-GPU llama-bench of this file on v100mmq (2026-11-24, -ts 11/15, depth 0): 760 prompt / 25.0 gen tok/s. Labelling on this build with thinking off was about 18.1 labels/min (~13.2 s mean latency, ~68 output tokens). The same setup with thinking on dropped to 3.72 labels/min (~54 s, ~808 output tokens). Old vs v100mmq builds did not differ meaningfully on that labelling test.\n\nThis is a copy of the unpatched profile that pins the v100mmq-fa256 backend. The one-line Volta flash-attention patch (issue #32810, nbatch_V2 64->128) speeds long-context prefill for head-dim-256 models; a 2026-11-27 Qwen 27B Q4 llama-bench on this 3060 + V100 went from 327 to 705 tok/s at pp2048 depth 32k (2.15x), 529 to 783 at depth 16k, with unchanged perplexity (2.6355) and byte-identical greedy outputs. Use this instead of the original entry when you want the patched build. The original entry and the unpatched v100mmq tree are left as they were.",
       "vram_estimate": {
         "gpus": 2,
         "vram_budget_gb": 28.0,
@@ -1019,6 +1381,106 @@
       }
     },
     {
+      "id": "flash-next-128k-fa256",
+      "name": "Qwen 3.8 Flash-Next UD-Q3_K_XL (128k, interactive, fa256)",
+      "category": "interactive",
+      "default_backend": "v100mmq-fa256",
+      "compatible_backends": [
+        "v100mmq-fa256"
+      ],
+      "model_key": "flash-next-q3",
+      "mmproj_key": "flash-next-mmproj",
+      "port": 5012,
+      "ctx": 131072,
+      "np": 1,
+      "alias": "flash-next-q3-128k-fa256",
+      "extra_args": [
+        "-ngl",
+        "999",
+        "-ot",
+        "blk\\.(0|1|2|3)\\.ffn_(gate|up|down)_exps=CUDA0",
+        "-ncmoe",
+        "39",
+        "-ts",
+        "14,16",
+        "-sm",
+        "layer",
+        "-mg",
+        "0",
+        "-lm",
+        "none",
+        "-fa",
+        "on",
+        "-ctk",
+        "q8_0",
+        "-ctv",
+        "q8_0",
+        "-t",
+        "8",
+        "--jinja",
+        "-b",
+        "2048",
+        "-ub",
+        "1024",
+        "--chat-template-kwargs",
+        "{\"reasoning_effort\":\"medium\"}",
+        "--temp",
+        "1.0",
+        "--top-p",
+        "0.95",
+        "--top-k",
+        "20",
+        "--presence-penalty",
+        "0.0"
+      ],
+      "notes": "V100-tuned 128k + vision: pin expert tensors of blk.0-3 on the 3060, then -ncmoe 39. The -ot override must precede -ncmoe. Thinking on at medium. Uses the v100mmq-fa256 backend (same af5c58347 pin as v100mmq, plus the Volta FA head-dim-256 nbatch_V2 64->128 patch, issue #32810). On this 3060 + V100, Qwen 27B Q4 llama-bench prompt speed at depth 32k rose from 327 to 705 tok/s (2.15x) with identical perplexity. The original unpatched catalog entry is unchanged.",
+      "opencode": {
+        "include_in_opencode": true,
+        "provider_id": "llamacpp-flash-next-128k-fa256",
+        "model_id": "flash-next-q3-128k-fa256",
+        "display_name": "Flash-Next Q3 128k fa256 (llama)",
+        "context": 131072,
+        "output": 65536,
+        "tool_call": true,
+        "provider_name": "llama.cpp Flash-Next 128k fa256",
+        "modalities": {
+          "input": [
+            "text",
+            "image"
+          ],
+          "output": [
+            "text"
+          ]
+        }
+      },
+      "output_limit": 65536,
+      "host": "127.0.0.1",
+      "env": {
+        "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
+      },
+      "thinking": "on",
+      "launch_notes": "Qwen 3.8 Flash-Next with vision at 128k. A V100-tuned hybrid: experts of blocks 0-3 pinned on the 3060, then -ncmoe 39, split -ts 14,16. That puts 13 expert layers on GPU (4+9) versus 6 on the 256k profile, so this is the faster Flash-Next chat option if 128k is enough. Thinking on at medium. After a live start, VRAM was tight: 3060 ~11270 MiB used / 641 free, V100 15627 / 518 free. -ncmoe 38, or one more pinned early expert, OOMs.\n\nNo llama-bench was recorded with this exact 128k pin + -ncmoe 39 layout. Nearby measurements: v100mmq on 2026-11-23 with a looser -ncmoe 38 -ts 11,16 (no pin) was 281 prompt / 17.7 gen tok/s at depth 0, and OOM'd at 32k. The 256k production launcher (see that profile) measured ~18 gen tok/s in a live chat. Expect mid-teens generation, not Bolt-like 50 tok/s, because most experts still sit in RAM.\n\nThis is a copy of the unpatched profile that pins the v100mmq-fa256 backend. The one-line Volta flash-attention patch (issue #32810, nbatch_V2 64->128) speeds long-context prefill for head-dim-256 models; a 2026-11-27 Qwen 27B Q4 llama-bench on this 3060 + V100 went from 327 to 705 tok/s at pp2048 depth 32k (2.15x), 529 to 783 at depth 16k, with unchanged perplexity (2.6355) and byte-identical greedy outputs. Use this instead of the original entry when you want the patched build. The original entry and the unpatched v100mmq tree are left as they were.",
+      "vram_estimate": {
+        "gpus": 2,
+        "vram_budget_gb": 28.0,
+        "vram_budget_single_gb": 16.0,
+        "weights_vram_gb": 23.31,
+        "kv_gb_per_1k_f16": 0.022888,
+        "kv_swa_gb_f16": 0,
+        "overhead_gb": 1.5,
+        "basis": "Flash-Next UD-Q3_K_XL is an 83.8 GB sharded GGUF; -ncmoe 39 plus blk.0-3 pinned keeps 13 expert layers on GPU (not the full file). 12 full-attn hybrid layers. After-load measured ~26.3 GB (11270+15627 MiB) including mmproj. weights_vram_gb is derived from that measurement minus KV and overhead."
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
       "id": "flash-next-256k",
       "name": "Qwen 3.8 Flash-Next UD-Q3_K_XL (256k, interactive)",
       "category": "interactive",
@@ -1097,6 +1559,104 @@
       },
       "thinking": "on",
       "launch_notes": "Qwen 3.8 Flash-Next at native 256k with vision. Six expert layers stay on the GPUs (-ncmoe 42), the rest in RAM; -ts 11,16. Use this when you need the full 256k window. Thinking on at medium. After load on 2026-11-20 (desktop idle): 3060 7195 MiB used / 4716 free, V100 14614 / 1531 free.\n\nLive chat with thinking on, same 256k launcher (2026-11-20): 17.9 tok/s generation at the start of a chat; 254.7 tok/s prompt / 16.6 tok/s generation at a ~29.4k-token prompt. An earlier llama-bench (2026-11-19, -ncmoe 38, not identical to this -ncmoe 42 launcher) was 248.8 / 19.9 at depth 0 and 208 / 17.5 at 32k. The later v100mmq bench of -ncmoe 38 was 281 / 17.7 at depth 0 but OOM'd at 32k, which is why the 256k launcher uses -ncmoe 42.",
+      "vram_estimate": {
+        "gpus": 2,
+        "vram_budget_gb": 28.0,
+        "vram_budget_single_gb": 16.0,
+        "weights_vram_gb": 16.87,
+        "kv_gb_per_1k_f16": 0.022888,
+        "kv_swa_gb_f16": 0,
+        "overhead_gb": 1.5,
+        "basis": "Same 83.8 GB Flash-Next file with -ncmoe 42 (6 expert layers on GPU) plus mmproj. After-load measured ~21.3 GB (7195+14614 MiB). weights_vram_gb is derived from that measurement minus 256k q8_0 KV and overhead."
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "id": "flash-next-256k-fa256",
+      "name": "Qwen 3.8 Flash-Next UD-Q3_K_XL (256k, interactive, fa256)",
+      "category": "interactive",
+      "default_backend": "v100mmq-fa256",
+      "compatible_backends": [
+        "v100mmq-fa256"
+      ],
+      "model_key": "flash-next-q3",
+      "mmproj_key": "flash-next-mmproj",
+      "port": 5005,
+      "ctx": 262144,
+      "np": 1,
+      "alias": "flash-next-q3-fa256",
+      "extra_args": [
+        "-ngl",
+        "999",
+        "-ncmoe",
+        "42",
+        "-ts",
+        "11,16",
+        "-sm",
+        "layer",
+        "-mg",
+        "0",
+        "-lm",
+        "none",
+        "-fa",
+        "on",
+        "-ctk",
+        "q8_0",
+        "-ctv",
+        "q8_0",
+        "-t",
+        "8",
+        "--jinja",
+        "-b",
+        "2048",
+        "-ub",
+        "1024",
+        "--chat-template-kwargs",
+        "{\"reasoning_effort\":\"medium\"}",
+        "--temp",
+        "1.0",
+        "--top-p",
+        "0.95",
+        "--top-k",
+        "20",
+        "--presence-penalty",
+        "0.0"
+      ],
+      "notes": "V100-tuned native 256k + vision with -ncmoe 42 (experts in RAM). Thinking on at medium. Uses the v100mmq-fa256 backend (same af5c58347 pin as v100mmq, plus the Volta FA head-dim-256 nbatch_V2 64->128 patch, issue #32810). On this 3060 + V100, Qwen 27B Q4 llama-bench prompt speed at depth 32k rose from 327 to 705 tok/s (2.15x) with identical perplexity. The original unpatched catalog entry is unchanged.",
+      "opencode": {
+        "include_in_opencode": true,
+        "provider_id": "llamacpp-flash-next-fa256",
+        "model_id": "flash-next-q3-fa256",
+        "display_name": "Flash-Next Q3 256k fa256 (llama)",
+        "context": 262144,
+        "output": 65536,
+        "tool_call": true,
+        "provider_name": "llama.cpp Flash-Next 256k fa256",
+        "modalities": {
+          "input": [
+            "text",
+            "image"
+          ],
+          "output": [
+            "text"
+          ]
+        }
+      },
+      "output_limit": 65536,
+      "host": "127.0.0.1",
+      "env": {
+        "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
+      },
+      "thinking": "on",
+      "launch_notes": "Qwen 3.8 Flash-Next at native 256k with vision. Six expert layers stay on the GPUs (-ncmoe 42), the rest in RAM; -ts 11,16. Use this when you need the full 256k window. Thinking on at medium. After load on 2026-11-20 (desktop idle): 3060 7195 MiB used / 4716 free, V100 14614 / 1531 free.\n\nLive chat with thinking on, same 256k launcher (2026-11-20): 17.9 tok/s generation at the start of a chat; 254.7 tok/s prompt / 16.6 tok/s generation at a ~29.4k-token prompt. An earlier llama-bench (2026-11-19, -ncmoe 38, not identical to this -ncmoe 42 launcher) was 248.8 / 19.9 at depth 0 and 208 / 17.5 at 32k. The later v100mmq bench of -ncmoe 38 was 281 / 17.7 at depth 0 but OOM'd at 32k, which is why the 256k launcher uses -ncmoe 42.\n\nThis is a copy of the unpatched profile that pins the v100mmq-fa256 backend. The one-line Volta flash-attention patch (issue #32810, nbatch_V2 64->128) speeds long-context prefill for head-dim-256 models; a 2026-11-27 Qwen 27B Q4 llama-bench on this 3060 + V100 went from 327 to 705 tok/s at pp2048 depth 32k (2.15x), 529 to 783 at depth 16k, with unchanged perplexity (2.6355) and byte-identical greedy outputs. Use this instead of the original entry when you want the patched build. The original entry and the unpatched v100mmq tree are left as they were.",
       "vram_estimate": {
         "gpus": 2,
         "vram_budget_gb": 28.0,
@@ -1386,6 +1946,87 @@
       }
     },
     {
+      "id": "qwen36-interactive-fa256",
+      "name": "Qwen 3.6 35B-A3B (interactive, thinking on, fa256)",
+      "category": "interactive",
+      "default_backend": "v100mmq-fa256",
+      "compatible_backends": [
+        "v100mmq-fa256"
+      ],
+      "model_key": "qwen36-q4",
+      "port": 5021,
+      "ctx": 131072,
+      "np": 2,
+      "alias": "qwen36-fa256",
+      "extra_args": [
+        "-ngl",
+        "99",
+        "-ts",
+        "10,16",
+        "-sm",
+        "layer",
+        "-mg",
+        "0",
+        "-lm",
+        "none",
+        "-fa",
+        "on",
+        "-ctk",
+        "q8_0",
+        "-ctv",
+        "q8_0",
+        "-t",
+        "8",
+        "--jinja",
+        "--reasoning",
+        "on"
+      ],
+      "notes": "Interactive Qwen 3.6 with thinking on, 128k, 2 slots. If the V100 OOMs, retry -ts 11,15 rather than cutting context first. Uses the v100mmq-fa256 backend (same af5c58347 pin as v100mmq, plus the Volta FA head-dim-256 nbatch_V2 64->128 patch, issue #32810). On this 3060 + V100, Qwen 27B Q4 llama-bench prompt speed at depth 32k rose from 327 to 705 tok/s (2.15x) with identical perplexity. The original unpatched catalog entry is unchanged.",
+      "opencode": {
+        "include_in_opencode": true,
+        "provider_id": "llamacpp-qwen36-fa256",
+        "model_id": "qwen36-fa256",
+        "display_name": "Qwen 3.6 35B-A3B fa256 (llama)",
+        "context": 131072,
+        "output": 65536,
+        "tool_call": true,
+        "provider_name": "llama.cpp Qwen 3.6 35B-A3B fa256",
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        }
+      },
+      "output_limit": 65536,
+      "host": "127.0.0.1",
+      "env": {
+        "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
+      },
+      "thinking": "on",
+      "launch_notes": "Interactive Qwen 3.6 35B-A3B (UD-Q4_K_XL, 20.8 GiB) with thinking on, 128k context, 2 slots, v100mmq, V100-heavy -ts 10,16. This is the fast MoE chat option: far higher generation speed than dense Qwen 27B or Flash-Next, while still feeling like Qwen. If the V100 OOMs, try -ts 11,15 before cutting context.\n\nllama-bench on v100mmq (2026-11-24, all-GPU, q8_0 KV, -ts 10/16): 2691 prompt / 97.6 gen tok/s at depth 0, and 753 / 74.3 tok/s at 32k. That is about 1.8x Bolt's short-context generation (53.7 tok/s). Peak at 32k was 9447 MiB on the 3060 and 14043 MiB on the V100, with comfortable thermal headroom. There is no separate llama-bench of the 128k / 2-slot interactive server layout; those figures are the model+split ceiling.\n\nThis is a copy of the unpatched profile that pins the v100mmq-fa256 backend. The one-line Volta flash-attention patch (issue #32810, nbatch_V2 64->128) speeds long-context prefill for head-dim-256 models; a 2026-11-27 Qwen 27B Q4 llama-bench on this 3060 + V100 went from 327 to 705 tok/s at pp2048 depth 32k (2.15x), 529 to 783 at depth 16k, with unchanged perplexity (2.6355) and byte-identical greedy outputs. Use this instead of the original entry when you want the patched build. The original entry and the unpatched v100mmq tree are left as they were.",
+      "vram_estimate": {
+        "gpus": 2,
+        "vram_budget_gb": 28.0,
+        "vram_budget_single_gb": 16.0,
+        "weights_vram_gb": 20.83,
+        "kv_gb_per_1k_f16": 0.019073,
+        "kv_swa_gb_f16": 0,
+        "overhead_gb": 1.8,
+        "basis": "Qwen 3.6 35B-A3B UD-Q4_K_XL all-GPU (20.83 GB file). 10 full-attn layers of 40 (interval 4). llama-bench at 32k peaked ~22.9 GB (9447+14043 MiB). 128k / 2-slot server is estimated from that KV scale."
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
       "id": "qwen36-np4",
       "name": "Qwen 3.6 35B-A3B (np4 batch)",
       "category": "batch",
@@ -1449,6 +2090,89 @@
         "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
       },
       "launch_notes": "Fastest measured v5 labelling config on this rig: Qwen 3.6 35B-A3B, thinking off, 4 slots, 32k, v100mmq, -ts 10,16. Use this for bulk short-JSON labelling, not for chat (use qwen36-interactive instead). Shares port 5021 with the other Qwen 3.6 profiles.\n\nllama-bench (2026-11-24): 2691 / 97.6 tok/s at depth 0, 753 / 74.3 at 32k. Labelling (thinking off, official v5 rubric, 50 chunks, np4): 76.6 labels/min, 3.07 s mean latency, 50/50 valid JSON, Spearman U vs Bolt 0.70. That is about 2.2x Bolt's 35.4 labels/min and far above Qwen 27B Q4 thinking-off (18.1/min).",
+      "vram_estimate": {
+        "gpus": 2,
+        "vram_budget_gb": 28.0,
+        "vram_budget_single_gb": 16.0,
+        "weights_vram_gb": 20.83,
+        "kv_gb_per_1k_f16": 0.019073,
+        "kv_swa_gb_f16": 0,
+        "overhead_gb": 1.8,
+        "basis": "Same Qwen 3.6 all-GPU weights. -c 32768 is the total KV pool (n_ctx_slot=8192 with 4 slots). Labelling peak ~22.6 GB (9426+13683 MiB). Estimate."
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "id": "qwen36-np4-fa256",
+      "name": "Qwen 3.6 35B-A3B (np4 batch, fa256)",
+      "category": "batch",
+      "default_backend": "v100mmq-fa256",
+      "compatible_backends": [
+        "v100mmq-fa256"
+      ],
+      "model_key": "qwen36-q4",
+      "port": 5021,
+      "ctx": 32768,
+      "np": 4,
+      "alias": "qwen36-fa256",
+      "extra_args": [
+        "-ngl",
+        "99",
+        "-ts",
+        "10,16",
+        "-sm",
+        "layer",
+        "-mg",
+        "0",
+        "-lm",
+        "none",
+        "-fa",
+        "on",
+        "-ctk",
+        "q8_0",
+        "-ctv",
+        "q8_0",
+        "-t",
+        "8",
+        "--jinja",
+        "--reasoning",
+        "off",
+        "--chat-template-kwargs",
+        "{\"enable_thinking\":false}"
+      ],
+      "thinking": "off",
+      "notes": "Batch labelling profile (thinking off, 4 slots, 32k). Do not use this as an everyday chat profile; use qwen36-interactive instead. Uses the v100mmq-fa256 backend (same af5c58347 pin as v100mmq, plus the Volta FA head-dim-256 nbatch_V2 64->128 patch, issue #32810). On this 3060 + V100, Qwen 27B Q4 llama-bench prompt speed at depth 32k rose from 327 to 705 tok/s (2.15x) with identical perplexity. The original unpatched catalog entry is unchanged.",
+      "opencode": {
+        "include_in_opencode": false,
+        "provider_id": "llamacpp-qwen36-fa256",
+        "model_id": "qwen36-fa256",
+        "display_name": "Qwen 3.6 35B-A3B fa256 (llama)",
+        "context": 32768,
+        "output": 65536,
+        "tool_call": true,
+        "provider_name": "llama.cpp Qwen 3.6 35B-A3B fa256",
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        }
+      },
+      "output_limit": 65536,
+      "host": "127.0.0.1",
+      "env": {
+        "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
+      },
+      "launch_notes": "Fastest measured v5 labelling config on this rig: Qwen 3.6 35B-A3B, thinking off, 4 slots, 32k, v100mmq, -ts 10,16. Use this for bulk short-JSON labelling, not for chat (use qwen36-interactive instead). Shares port 5021 with the other Qwen 3.6 profiles.\n\nllama-bench (2026-11-24): 2691 / 97.6 tok/s at depth 0, 753 / 74.3 at 32k. Labelling (thinking off, official v5 rubric, 50 chunks, np4): 76.6 labels/min, 3.07 s mean latency, 50/50 valid JSON, Spearman U vs Bolt 0.70. That is about 2.2x Bolt's 35.4 labels/min and far above Qwen 27B Q4 thinking-off (18.1/min).\n\nThis is a copy of the unpatched profile that pins the v100mmq-fa256 backend. The one-line Volta flash-attention patch (issue #32810, nbatch_V2 64->128) speeds long-context prefill for head-dim-256 models; a 2026-11-27 Qwen 27B Q4 llama-bench on this 3060 + V100 went from 327 to 705 tok/s at pp2048 depth 32k (2.15x), 529 to 783 at depth 16k, with unchanged perplexity (2.6355) and byte-identical greedy outputs. Use this instead of the original entry when you want the patched build. The original entry and the unpatched v100mmq tree are left as they were.",
       "vram_estimate": {
         "gpus": 2,
         "vram_budget_gb": 28.0,
@@ -1534,6 +2258,91 @@
         "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
       },
       "launch_notes": "Higher-concurrency Qwen 3.6 batch with thinking left on (98k context, 6 slots, ubatch 1024). Use when you want more in-flight jobs than np4 but still want thinking. Shares port 5021.\n\nThe model+split was benched (v100mmq, 2026-11-24): 97.6 gen tok/s at depth 0 and 74.3 at 32k. This exact np6 / 98k server layout was not separately throughput-tested. The np4 thinking-off labelling rate (76.6 labels/min) will not apply here, because thinking-on outputs are much longer.",
+      "vram_estimate": {
+        "gpus": 2,
+        "vram_budget_gb": 28.0,
+        "vram_budget_single_gb": 16.0,
+        "weights_vram_gb": 20.83,
+        "kv_gb_per_1k_f16": 0.019073,
+        "kv_swa_gb_f16": 0,
+        "overhead_gb": 1.9,
+        "basis": "Same Qwen 3.6 weights, 98k total KV pool across 6 slots. No separate after-load measurement; estimate from file size + hybrid KV + overhead."
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "id": "qwen36-np6-fa256",
+      "name": "Qwen 3.6 35B-A3B (np6 batch, thinking on, fa256)",
+      "category": "batch",
+      "default_backend": "v100mmq-fa256",
+      "compatible_backends": [
+        "v100mmq-fa256"
+      ],
+      "model_key": "qwen36-q4",
+      "port": 5021,
+      "ctx": 98304,
+      "np": 6,
+      "alias": "qwen36-fa256",
+      "extra_args": [
+        "-ngl",
+        "99",
+        "-ts",
+        "10,16",
+        "-sm",
+        "layer",
+        "-mg",
+        "0",
+        "-lm",
+        "none",
+        "-fa",
+        "on",
+        "-ctk",
+        "q8_0",
+        "-ctv",
+        "q8_0",
+        "-t",
+        "8",
+        "--jinja",
+        "-b",
+        "2048",
+        "-ub",
+        "1024",
+        "--reasoning",
+        "on"
+      ],
+      "thinking": "on",
+      "notes": "Higher-concurrency batch with thinking left on (98k, 6 slots, ubatch 1024). Uses the v100mmq-fa256 backend (same af5c58347 pin as v100mmq, plus the Volta FA head-dim-256 nbatch_V2 64->128 patch, issue #32810). On this 3060 + V100, Qwen 27B Q4 llama-bench prompt speed at depth 32k rose from 327 to 705 tok/s (2.15x) with identical perplexity. The original unpatched catalog entry is unchanged.",
+      "opencode": {
+        "include_in_opencode": false,
+        "provider_id": "llamacpp-qwen36-fa256",
+        "model_id": "qwen36-fa256",
+        "display_name": "Qwen 3.6 35B-A3B fa256 (llama)",
+        "context": 98304,
+        "output": 65536,
+        "tool_call": true,
+        "provider_name": "llama.cpp Qwen 3.6 35B-A3B fa256",
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        }
+      },
+      "output_limit": 65536,
+      "host": "127.0.0.1",
+      "env": {
+        "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
+      },
+      "launch_notes": "Higher-concurrency Qwen 3.6 batch with thinking left on (98k context, 6 slots, ubatch 1024). Use when you want more in-flight jobs than np4 but still want thinking. Shares port 5021.\n\nThe model+split was benched (v100mmq, 2026-11-24): 97.6 gen tok/s at depth 0 and 74.3 at 32k. This exact np6 / 98k server layout was not separately throughput-tested. The np4 thinking-off labelling rate (76.6 labels/min) will not apply here, because thinking-on outputs are much longer.\n\nThis is a copy of the unpatched profile that pins the v100mmq-fa256 backend. The one-line Volta flash-attention patch (issue #32810, nbatch_V2 64->128) speeds long-context prefill for head-dim-256 models; a 2026-11-27 Qwen 27B Q4 llama-bench on this 3060 + V100 went from 327 to 705 tok/s at pp2048 depth 32k (2.15x), 529 to 783 at depth 16k, with unchanged perplexity (2.6355) and byte-identical greedy outputs. Use this instead of the original entry when you want the patched build. The original entry and the unpatched v100mmq tree are left as they were.",
       "vram_estimate": {
         "gpus": 2,
         "vram_budget_gb": 28.0,
@@ -1641,6 +2450,93 @@
       }
     },
     {
+      "id": "qwen36-np8-fa256",
+      "name": "Qwen 3.6 35B-A3B (np8 batch, fa256)",
+      "category": "batch",
+      "default_backend": "v100mmq-fa256",
+      "compatible_backends": [
+        "v100mmq-fa256"
+      ],
+      "model_key": "qwen36-q4",
+      "port": 5021,
+      "ctx": 65536,
+      "np": 8,
+      "alias": "qwen36-fa256",
+      "extra_args": [
+        "-ngl",
+        "99",
+        "-ts",
+        "10,16",
+        "-sm",
+        "layer",
+        "-mg",
+        "0",
+        "-lm",
+        "none",
+        "-fa",
+        "on",
+        "-ctk",
+        "q8_0",
+        "-ctv",
+        "q8_0",
+        "-t",
+        "8",
+        "--jinja",
+        "-b",
+        "2048",
+        "-ub",
+        "1024",
+        "--reasoning",
+        "off",
+        "--chat-template-kwargs",
+        "{\"enable_thinking\":false}"
+      ],
+      "thinking": "off",
+      "notes": "Max-slot batch labelling profile (thinking off, 8 slots, 64k). Uses the v100mmq-fa256 backend (same af5c58347 pin as v100mmq, plus the Volta FA head-dim-256 nbatch_V2 64->128 patch, issue #32810). On this 3060 + V100, Qwen 27B Q4 llama-bench prompt speed at depth 32k rose from 327 to 705 tok/s (2.15x) with identical perplexity. The original unpatched catalog entry is unchanged.",
+      "opencode": {
+        "include_in_opencode": false,
+        "provider_id": "llamacpp-qwen36-fa256",
+        "model_id": "qwen36-fa256",
+        "display_name": "Qwen 3.6 35B-A3B fa256 (llama)",
+        "context": 65536,
+        "output": 65536,
+        "tool_call": true,
+        "provider_name": "llama.cpp Qwen 3.6 35B-A3B fa256",
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        }
+      },
+      "output_limit": 65536,
+      "host": "127.0.0.1",
+      "env": {
+        "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
+      },
+      "launch_notes": "Max-slot Qwen 3.6 batch labelling: thinking off, 8 slots, 64k, ubatch 1024, v100mmq. Shares port 5021. Use qwen36-interactive for chat.\n\nSame model bench as the other Qwen 3.6 profiles (97.6 / 74.3 gen tok/s at depth 0 / 32k). The recorded labelling test used np4, not np8: 76.6 labels/min with thinking off. np8 itself was not timed on a 50-chunk run.\n\nThis is a copy of the unpatched profile that pins the v100mmq-fa256 backend. The one-line Volta flash-attention patch (issue #32810, nbatch_V2 64->128) speeds long-context prefill for head-dim-256 models; a 2026-11-27 Qwen 27B Q4 llama-bench on this 3060 + V100 went from 327 to 705 tok/s at pp2048 depth 32k (2.15x), 529 to 783 at depth 16k, with unchanged perplexity (2.6355) and byte-identical greedy outputs. Use this instead of the original entry when you want the patched build. The original entry and the unpatched v100mmq tree are left as they were.",
+      "vram_estimate": {
+        "gpus": 2,
+        "vram_budget_gb": 28.0,
+        "vram_budget_single_gb": 16.0,
+        "weights_vram_gb": 20.83,
+        "kv_gb_per_1k_f16": 0.019073,
+        "kv_swa_gb_f16": 0,
+        "overhead_gb": 2.0,
+        "basis": "Same Qwen 3.6 weights, 64k total KV pool across 8 slots. No separate after-load measurement; estimate."
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
       "id": "gemma4-interactive",
       "name": "Gemma 4 26B-A4B (interactive, thinking on)",
       "category": "interactive",
@@ -1723,6 +2619,88 @@
       }
     },
     {
+      "id": "gemma4-interactive-fa256",
+      "name": "Gemma 4 26B-A4B (interactive, thinking on, fa256)",
+      "category": "interactive",
+      "default_backend": "v100mmq-fa256",
+      "compatible_backends": [
+        "v100mmq-fa256"
+      ],
+      "model_key": "gemma4-q4",
+      "port": 5020,
+      "ctx": 32768,
+      "np": 1,
+      "alias": "gemma4-fa256",
+      "extra_args": [
+        "-ngl",
+        "99",
+        "-ts",
+        "10,16",
+        "-sm",
+        "layer",
+        "-mg",
+        "0",
+        "-lm",
+        "none",
+        "-fa",
+        "on",
+        "-ctk",
+        "q8_0",
+        "-ctv",
+        "q8_0",
+        "-t",
+        "8",
+        "--jinja",
+        "--chat-template-kwargs",
+        "{\"enable_thinking\":true}"
+      ],
+      "notes": "Interactive Gemma 4 with thinking on. The live desktop script is a think-off np4 batch copy; this catalog entry keeps thinking on for chat. Uses the v100mmq-fa256 backend (same af5c58347 pin as v100mmq, plus the Volta FA head-dim-256 nbatch_V2 64->128 patch, issue #32810). On this 3060 + V100, Qwen 27B Q4 llama-bench prompt speed at depth 32k rose from 327 to 705 tok/s (2.15x) with identical perplexity. The original unpatched catalog entry is unchanged.",
+      "opencode": {
+        "include_in_opencode": true,
+        "provider_id": "llamacpp-gemma4-fa256",
+        "model_id": "gemma4-fa256",
+        "display_name": "Gemma 4 26B-A4B fa256 (llama)",
+        "context": 32768,
+        "output": 65536,
+        "tool_call": true,
+        "provider_name": "llama.cpp Gemma 4 26B-A4B fa256",
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        }
+      },
+      "output_limit": 65536,
+      "host": "127.0.0.1",
+      "env": {
+        "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
+      },
+      "thinking": "on",
+      "launch_notes": "Interactive Gemma 4 26B-A4B QAT Q4_0 with thinking on, 32k, one slot, v100mmq, -ts 10,16. This is the short-context speed champion among models measured on this pair, and a reasonable chat option if you want Gemma rather than Bolt or Qwen. The live desktop script is a thinking-off np4 copy; this catalog entry keeps thinking on.\n\nllama-bench on v100mmq (2026-11-24): 2397 prompt / 105.1 gen tok/s at depth 0 (about 2.0x Bolt's 53.7), and 314 / 72.3 tok/s at 32k. VRAM was comfortable (about 6.2/9.1 GiB at depth 0, 6.8/10.0 GiB at 32k). No thinking-on labelling run was recorded for Gemma.\n\nThis is a copy of the unpatched profile that pins the v100mmq-fa256 backend. The one-line Volta flash-attention patch (issue #32810, nbatch_V2 64->128) speeds long-context prefill for head-dim-256 models; a 2026-11-27 Qwen 27B Q4 llama-bench on this 3060 + V100 went from 327 to 705 tok/s at pp2048 depth 32k (2.15x), 529 to 783 at depth 16k, with unchanged perplexity (2.6355) and byte-identical greedy outputs. Use this instead of the original entry when you want the patched build. The original entry and the unpatched v100mmq tree are left as they were.",
+      "vram_estimate": {
+        "gpus": 2,
+        "vram_budget_gb": 28.0,
+        "vram_budget_single_gb": 16.0,
+        "weights_vram_gb": 13.45,
+        "kv_gb_per_1k_f16": 0.019073,
+        "kv_swa_gb_f16": 0.195312,
+        "kv_swa_window": 1024,
+        "overhead_gb": 2.3,
+        "basis": "Gemma 4 26B-A4B Q4_0 all-GPU (13.45 GB file). 5 full-attn layers scale with context; 25 SWA layers cap at a 1024-token window. llama-bench at 32k peaked ~16.4 GB (6762+10009 MiB). Estimate calibrated to that."
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
       "id": "gemma4-np4",
       "name": "Gemma 4 26B-A4B (np4 batch)",
       "category": "batch",
@@ -1784,6 +2762,88 @@
         "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
       },
       "launch_notes": "Gemma 4 26B-A4B batch labelling (thinking off, 4 slots, 32k), matching the live desktop launcher. Best Bolt-U agreement of the fast MoE labellers tested here, and second in labels/min after Qwen 3.6. Use gemma4-interactive for chat. Shares port 5020.\n\nllama-bench (2026-11-24): 2397 / 105.1 tok/s at depth 0, 314 / 72.3 at 32k. Labelling (thinking off, v5 rubric, 50 chunks, np4): 61.6 labels/min, 3.85 s mean latency, 50/50 valid JSON, Spearman U vs Bolt 0.80 (highest of Qwen3.6 / Gemma / Kolibri). About 1.7x Bolt's 35.4 labels/min.",
+      "vram_estimate": {
+        "gpus": 2,
+        "vram_budget_gb": 28.0,
+        "vram_budget_single_gb": 16.0,
+        "weights_vram_gb": 13.45,
+        "kv_gb_per_1k_f16": 0.019073,
+        "kv_swa_gb_f16": 0.195312,
+        "kv_swa_window": 1024,
+        "overhead_gb": 2.3,
+        "basis": "Same Gemma 4 weights and SWA/full KV as the interactive profile, 32k total pool / 4 slots. Labelling peak ~16.3 GB (6832+9857 MiB). Estimate."
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      }
+    },
+    {
+      "id": "gemma4-np4-fa256",
+      "name": "Gemma 4 26B-A4B (np4 batch, fa256)",
+      "category": "batch",
+      "default_backend": "v100mmq-fa256",
+      "compatible_backends": [
+        "v100mmq-fa256"
+      ],
+      "model_key": "gemma4-q4",
+      "port": 5020,
+      "ctx": 32768,
+      "np": 4,
+      "alias": "gemma4-fa256",
+      "extra_args": [
+        "-ngl",
+        "99",
+        "-ts",
+        "10,16",
+        "-sm",
+        "layer",
+        "-mg",
+        "0",
+        "-lm",
+        "none",
+        "-fa",
+        "on",
+        "-ctk",
+        "q8_0",
+        "-ctv",
+        "q8_0",
+        "-t",
+        "8",
+        "--jinja",
+        "--chat-template-kwargs",
+        "{\"enable_thinking\":false}"
+      ],
+      "thinking": "off",
+      "notes": "Matches the live np4 think-off labelling launcher. Use gemma4-interactive for chat. Uses the v100mmq-fa256 backend (same af5c58347 pin as v100mmq, plus the Volta FA head-dim-256 nbatch_V2 64->128 patch, issue #32810). On this 3060 + V100, Qwen 27B Q4 llama-bench prompt speed at depth 32k rose from 327 to 705 tok/s (2.15x) with identical perplexity. The original unpatched catalog entry is unchanged.",
+      "opencode": {
+        "include_in_opencode": false,
+        "provider_id": "llamacpp-gemma4-fa256",
+        "model_id": "gemma4-fa256",
+        "display_name": "Gemma 4 26B-A4B fa256 (llama)",
+        "context": 32768,
+        "output": 65536,
+        "tool_call": true,
+        "provider_name": "llama.cpp Gemma 4 26B-A4B fa256",
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        }
+      },
+      "output_limit": 65536,
+      "host": "127.0.0.1",
+      "env": {
+        "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
+      },
+      "launch_notes": "Gemma 4 26B-A4B batch labelling (thinking off, 4 slots, 32k), matching the live desktop launcher. Best Bolt-U agreement of the fast MoE labellers tested here, and second in labels/min after Qwen 3.6. Use gemma4-interactive for chat. Shares port 5020.\n\nllama-bench (2026-11-24): 2397 / 105.1 tok/s at depth 0, 314 / 72.3 at 32k. Labelling (thinking off, v5 rubric, 50 chunks, np4): 61.6 labels/min, 3.85 s mean latency, 50/50 valid JSON, Spearman U vs Bolt 0.80 (highest of Qwen3.6 / Gemma / Kolibri). About 1.7x Bolt's 35.4 labels/min.\n\nThis is a copy of the unpatched profile that pins the v100mmq-fa256 backend. The one-line Volta flash-attention patch (issue #32810, nbatch_V2 64->128) speeds long-context prefill for head-dim-256 models; a 2026-11-27 Qwen 27B Q4 llama-bench on this 3060 + V100 went from 327 to 705 tok/s at pp2048 depth 32k (2.15x), 529 to 783 at depth 16k, with unchanged perplexity (2.6355) and byte-identical greedy outputs. Use this instead of the original entry when you want the patched build. The original entry and the unpatched v100mmq tree are left as they were.",
       "vram_estimate": {
         "gpus": 2,
         "vram_budget_gb": 28.0,

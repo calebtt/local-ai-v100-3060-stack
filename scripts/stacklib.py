@@ -70,6 +70,25 @@ def get_backend(catalog: dict[str, Any], backend_id: str) -> dict[str, Any]:
         raise KeyError(f"Unknown backend id: {backend_id}") from exc
 
 
+MODEL_REF_RE = re.compile(r"^\{model:([^}]+)\}$")
+
+
+def resolve_model_refs(args: list[str], models: dict[str, Any]) -> list[str]:
+    """Replace extra_args tokens of the form {model:<key>} with paths from .local-paths.json."""
+    out: list[str] = []
+    for item in args:
+        match = MODEL_REF_RE.match(item)
+        if not match:
+            out.append(item)
+            continue
+        key = match.group(1)
+        path = models.get(key)
+        if not path:
+            raise KeyError(f"No local path for model '{key}' in .local-paths.json")
+        out.append(path)
+    return out
+
+
 def path_status(path: str | None) -> dict[str, Any]:
     if not path:
         return {"path": path, "exists": False, "executable": False}
@@ -430,7 +449,7 @@ def build_command(
     ]
     if mmproj:
         cmd.extend(["--mmproj", mmproj])
-    cmd.extend(list(config.get("extra_args") or []))
+    cmd.extend(resolve_model_refs(list(config.get("extra_args") or []), models))
     if overrides:
         cmd = apply_launch_overrides(cmd, overrides)
         port = int(get_flag_value(cmd, ["--port", "-p"], str(port)) or port)

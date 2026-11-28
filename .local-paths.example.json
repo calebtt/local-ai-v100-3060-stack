@@ -5,6 +5,7 @@
   "state_dir": "${XDG_STATE_HOME:-~/.local/state}/llamacpp",
   "backends": {
     "v100mmq": "./builds/v100mmq/build/bin/llama-server",
+    "v100mmq-fa256": "./builds/v100mmq-fa256/build/bin/llama-server",
     "kolibri": "./builds/kolibri/build/bin/llama-server",
     "inkling2-colocate": "./builds/inkling2-colocate/build/bin/llama-server",
     "inkling-unsloth": "./builds/inkling-unsloth/build/bin/llama-server",
@@ -14,6 +15,7 @@
   },
   "models": {
     "bolt-24gb": "./models/NVIDIA-Nemotron-3.5-Bolt-74B-A9B-24GB.gguf",
+    "bolt-24gb-lilicorr": "./models/NVIDIA-Nemotron-3.5-Bolt-74B-A9B-24GB-LiLiCorr.gguf",
     "qwen27b-q6": "./models/Qwen3.8-27B-UD-Q6_K.gguf",
     "qwen27b-q4": "./models/Qwen3.8-27B-UD-Q4_K_XL.gguf",
     "qwen27b-q3-abliterated": "./models/Huihui-Qwen3.8-27B-abliterated-UD-Q3_K_XL.gguf",

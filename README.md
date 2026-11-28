@@ -47,21 +47,30 @@ Interactive configs keep model thinking **on** and use a 65536 OpenCode output c
 | Config id | Port | Context | Default backend |
 |---|---|---|---|
 | `bolt-fast-128k` | 5010 | 128k | `v100mmq` |
+| `bolt-fast-128k-dflash3` | 5010 | 128k, LiLiCorr DFlash n=3 | `v100mmq` |
 | `bolt-fast-np4` | 5010 | 16k, 4 slots | `v100mmq` |
 | `qwen27b-q6-128k` | 5009 | 128k | `v100mmq` |
 | `qwen27b-q4` | 5006 | 128k | `v100mmq` |
+| `qwen27b-q4-fa256` | 5006 | 128k | `v100mmq-fa256` |
+| `qwen27b-q4-mtp3` | 5006 | 128k, MTP n=3 | `v100mmq-fa256` |
 | `qwen27b-q3` | 5004 | 256k | `llama-baseline` |
 | `qwen27b-q4-np4` | 5016 | 128k, 4 slots | `v100mmq` |
+| `qwen27b-q4-np4-fa256` | 5016 | 128k, 4 slots | `v100mmq-fa256` |
 | `inkling2-mini-q4` | 5013 | 28k + mmproj | `inkling2-colocate` |
 | `inkling2-mini-q4-long` | 5014 | 128k | `inkling2-colocate` |
 | `inkling2-mini-uncensored-long` | 5015 | 128k | `inkling2-colocate` |
 | `flash-next-128k` | 5012 | 128k + mmproj | `v100mmq` |
+| `flash-next-128k-fa256` | 5012 | 128k + mmproj | `v100mmq-fa256` |
 | `flash-next-256k` | 5005 | 256k + mmproj | `v100mmq` |
+| `flash-next-256k-fa256` | 5005 | 256k + mmproj | `v100mmq-fa256` |
 | `nemotron-super-128k-vision` | 5003 | 128k + mmproj | `llama-baseline` |
 | `nemotron-super-256k-text` | 5003 | 256k text | `llama-baseline` |
 | `qwen36-interactive` | 5021 | 128k, 2 slots | `v100mmq` |
+| `qwen36-interactive-fa256` | 5021 | 128k, 2 slots | `v100mmq-fa256` |
 | `qwen36-np4` / `np6` / `np8` | 5021 | batch | `v100mmq` |
+| `qwen36-np4-fa256` / `np6-fa256` / `np8-fa256` | 5021 | batch | `v100mmq-fa256` |
 | `gemma4-interactive` / `gemma4-np4` | 5020 | 32k | `v100mmq` |
+| `gemma4-interactive-fa256` / `gemma4-np4-fa256` | 5020 | 32k | `v100mmq-fa256` |
 | `kolibri-interactive` / `kolibri-np4` | 5022 | 32k | `kolibri` |
 | `bonsai-ptq1` | 5030 | 128k | `prismml` |
 | `arete-q3` | 5007 | 256k | `llama-baseline` |
@@ -70,6 +79,8 @@ Only one server should run at a time on this two-GPU machine. Several configs sh
 
 The recommended general CUDA build is **`v100mmq`**: `ggml-org/llama.cpp` at `af5c58347`, which includes [PR #32504](https://github.com/ggml-org/llama.cpp/pull/32504) (V100 MoE MMQ). Build it with `-DCMAKE_CUDA_ARCHITECTURES=70-real;86-real`. On this hardware, Bolt prompt speed improved about 35–39% versus an older 70;75;86 build, with generation unchanged. Keep `q8_0` KV; f16 KV can run out of memory on the V100 at 32k with Bolt.
 
+For head-dim-256 models (Qwen 27B, Flash-Next, Qwen 3.6, Gemma 4), prefer the **`v100mmq-fa256`** copies. That backend is the same pin plus a one-line Volta flash-attention patch ([issue #32810](https://github.com/ggml-org/llama.cpp/issues/32810); `nbatch_V2` 64→128). On this hardware, Qwen 27B Q4 prompt speed at depth 32k rose from 327 to 705 tok/s, with unchanged perplexity. The unpatched catalog entries and the `v100mmq` tree are left as they were.
+
 ## Backends without full forks
 
 See [patches/README.md](patches/README.md) and the `backends` object in `catalog.json`.
@@ -77,6 +88,7 @@ See [patches/README.md](patches/README.md) and the `backends` object in `catalog
 | Backend | Source | Commit | Local patches |
 |---|---|---|---|
 | `v100mmq` | ggml-org/llama.cpp | `af5c58347` | none (includes PR #32504) |
+| `v100mmq-fa256` | ggml-org/llama.cpp | `af5c58347` + `patches/fa256-volta-nbatchV2-af5c58347.patch` | Volta FA head-dim-256 `nbatch_V2` 64→128 (issue #32810) |
 | `kolibri` | ggml-org/llama.cpp | `af5c58347` + `patches/kolibri-pr32891-af5c58347.patch` | Kolibri-1.1 / PR #32891, `GGML_OP_COUNT=102` |
 | `inkling2-colocate` | ggml-org/llama.cpp | `e6d624b` + colocate patch | loop-pass device placement |
 | `inkling-unsloth` | ggml-org/llama.cpp | `c66103334` + Unsloth loader patch | Unsloth inkling2_loop metadata |
