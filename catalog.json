@@ -1050,98 +1050,8 @@
       }
     },
     {
-      "id": "inkling2-mini-q4",
-      "name": "Inkling 2 Mini Q4 (short, interactive)",
-      "category": "interactive",
-      "default_backend": "inkling2-colocate",
-      "compatible_backends": [
-        "inkling2-colocate",
-        "v100mmq",
-        "inkling-unsloth"
-      ],
-      "model_key": "inkling2-mini-q4",
-      "mmproj_key": "inkling2-mini-mmproj",
-      "port": 5013,
-      "ctx": 28672,
-      "np": 1,
-      "alias": "inkling2-mini-q4",
-      "extra_args": [
-        "-ngl",
-        "999",
-        "-ts",
-        "5,44",
-        "-sm",
-        "layer",
-        "-mg",
-        "0",
-        "-lm",
-        "none",
-        "-fa",
-        "on",
-        "-ctk",
-        "q8_0",
-        "-ctv",
-        "q8_0",
-        "-t",
-        "8",
-        "--jinja",
-        "-b",
-        "512",
-        "-ub",
-        "128",
-        "--chat-template-kwargs",
-        "{\"reasoning_effort\":\"high\"}"
-      ],
-      "notes": "Short-context Inkling 2 Mini with vision projector. Recommended backend applies the multi-GPU colocate patch. Thinking on at high.",
-      "opencode": {
-        "include_in_opencode": true,
-        "provider_id": "llamacpp-inkling2-mini-q4",
-        "model_id": "inkling2-mini-q4",
-        "display_name": "Inkling 2 Mini Q4 (llama)",
-        "context": 28672,
-        "output": 65536,
-        "tool_call": true,
-        "provider_name": "llama.cpp Inkling 2 Mini Q4",
-        "modalities": {
-          "input": [
-            "text",
-            "image"
-          ],
-          "output": [
-            "text"
-          ]
-        }
-      },
-      "output_limit": 65536,
-      "host": "127.0.0.1",
-      "env": {
-        "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
-      },
-      "thinking": "on",
-      "launch_notes": "Short-context Inkling 2 Mini (UD-Q4_K_XL, 16.4 GiB) with the vision projector, 28k context, thinking on at high. This is the interactive Inkling profile for normal chats. The default inkling2-colocate backend keeps each loop pass's state on the GPU that owns the shared loop weights. A 16 GB V100 cannot hold this GGUF by itself.\n\nMeasured on this pair with the production split -ts 5,44 and q8_0 KV. v100mmq (2026-11-24), launcher-matched -b 512 -ub 128: 489 prompt / 31.7 gen tok/s at depth 0, and 262 / 29.1 tok/s at depth 24576 (near this 28k window). The same short split at depth 0 with a larger default ubatch was about 616-622 / 32 tok/s (colocate and earlier Q4 runs). Generation is slower than Bolt (~54 tok/s) and the fast MoE models (~75-105 tok/s), but faster than dense Qwen 27B Q6 (~22 tok/s).",
-      "vram_estimate": {
-        "gpus": 2,
-        "vram_budget_gb": 28.0,
-        "vram_budget_single_gb": 16.0,
-        "weights_vram_gb": 17.02,
-        "kv_gb_per_1k_f16": 0.091553,
-        "kv_swa_gb_f16": 0,
-        "overhead_gb": 1.7,
-        "basis": "Inkling 2 Mini UD-Q4_K_XL 16.42 GB plus 0.60 GB mmproj, all-GPU. After-load measured ~20.0 GB at 28k (4813+15707 MiB). VRAM scales like full-context KV on all 24 layers (not SWA-only). Estimate calibrated to that."
-      },
-      "modalities": {
-        "input": [
-          "text",
-          "image"
-        ],
-        "output": [
-          "text"
-        ]
-      }
-    },
-    {
       "id": "inkling2-mini-q4-dflash3",
-      "name": "Inkling 2 Mini Q4 (32k, DFlash2 n=3, interactive)",
+      "name": "Inkling 2 Mini Q4 (32k, DFlash2 n=3, recommended)",
       "category": "interactive",
       "default_backend": "inkling2-master",
       "compatible_backends": [
@@ -1226,11 +1136,12 @@
         "kv_swa_gb_f16": 0,
         "overhead_gb": 2.2,
         "basis": "Inkling 2 Mini UD-Q4_K_XL 16.41 GiB plus DFlash2 Q8_0 drafter (~0.50 GiB) on the 3060, no mmproj. After a 25k-token chat on 2026-11-28: 6285 + 15504 MiB."
-      }
+      },
+      "recommended": true
     },
     {
       "id": "inkling2-mini-q4-dflash3-64k",
-      "name": "Inkling 2 Mini Q4 (64k, DFlash2 n=3, interactive)",
+      "name": "Inkling 2 Mini Q4 (64k, DFlash2 n=3)",
       "category": "interactive",
       "default_backend": "inkling2-master",
       "compatible_backends": [
@@ -1318,8 +1229,99 @@
       }
     },
     {
+      "id": "inkling2-mini-q4",
+      "name": "Inkling 2 Mini Q4 (short, older colocate)",
+      "category": "interactive",
+      "default_backend": "inkling2-colocate",
+      "compatible_backends": [
+        "inkling2-colocate",
+        "v100mmq",
+        "inkling-unsloth"
+      ],
+      "model_key": "inkling2-mini-q4",
+      "mmproj_key": "inkling2-mini-mmproj",
+      "port": 5013,
+      "ctx": 28672,
+      "np": 1,
+      "alias": "inkling2-mini-q4",
+      "extra_args": [
+        "-ngl",
+        "999",
+        "-ts",
+        "5,44",
+        "-sm",
+        "layer",
+        "-mg",
+        "0",
+        "-lm",
+        "none",
+        "-fa",
+        "on",
+        "-ctk",
+        "q8_0",
+        "-ctv",
+        "q8_0",
+        "-t",
+        "8",
+        "--jinja",
+        "-b",
+        "512",
+        "-ub",
+        "128",
+        "--chat-template-kwargs",
+        "{\"reasoning_effort\":\"high\"}"
+      ],
+      "notes": "Superseded for everyday use by inkling2-mini-q4-dflash3 (newer backend, DFlash2 n=3, faster). Kept for the vision projector and the older colocate build. Short-context Inkling 2 Mini with vision projector. Recommended backend applies the multi-GPU colocate patch. Thinking on at high.",
+      "opencode": {
+        "include_in_opencode": true,
+        "provider_id": "llamacpp-inkling2-mini-q4",
+        "model_id": "inkling2-mini-q4",
+        "display_name": "Inkling 2 Mini Q4 (llama)",
+        "context": 28672,
+        "output": 65536,
+        "tool_call": true,
+        "provider_name": "llama.cpp Inkling 2 Mini Q4",
+        "modalities": {
+          "input": [
+            "text",
+            "image"
+          ],
+          "output": [
+            "text"
+          ]
+        }
+      },
+      "output_limit": 65536,
+      "host": "127.0.0.1",
+      "env": {
+        "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
+      },
+      "thinking": "on",
+      "launch_notes": "Short-context Inkling 2 Mini (UD-Q4_K_XL, 16.4 GiB) with the vision projector, 28k context, thinking on at high. This is the interactive Inkling profile for normal chats. The default inkling2-colocate backend keeps each loop pass's state on the GPU that owns the shared loop weights. A 16 GB V100 cannot hold this GGUF by itself.\n\nMeasured on this pair with the production split -ts 5,44 and q8_0 KV. v100mmq (2026-11-24), launcher-matched -b 512 -ub 128: 489 prompt / 31.7 gen tok/s at depth 0, and 262 / 29.1 tok/s at depth 24576 (near this 28k window). The same short split at depth 0 with a larger default ubatch was about 616-622 / 32 tok/s (colocate and earlier Q4 runs). Generation is slower than Bolt (~54 tok/s) and the fast MoE models (~75-105 tok/s), but faster than dense Qwen 27B Q6 (~22 tok/s).",
+      "vram_estimate": {
+        "gpus": 2,
+        "vram_budget_gb": 28.0,
+        "vram_budget_single_gb": 16.0,
+        "weights_vram_gb": 17.02,
+        "kv_gb_per_1k_f16": 0.091553,
+        "kv_swa_gb_f16": 0,
+        "overhead_gb": 1.7,
+        "basis": "Inkling 2 Mini UD-Q4_K_XL 16.42 GB plus 0.60 GB mmproj, all-GPU. After-load measured ~20.0 GB at 28k (4813+15707 MiB). VRAM scales like full-context KV on all 24 layers (not SWA-only). Estimate calibrated to that."
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "superseded_by": "inkling2-mini-q4-dflash3"
+    },
+    {
       "id": "inkling2-mini-q4-long",
-      "name": "Inkling 2 Mini Q4 (128k, interactive)",
+      "name": "Inkling 2 Mini Q4 (128k, no drafter)",
       "category": "interactive",
       "default_backend": "inkling2-colocate",
       "compatible_backends": [
@@ -1358,7 +1360,7 @@
         "--chat-template-kwargs",
         "{\"reasoning_effort\":\"high\"}"
       ],
-      "notes": "128k text-only Inkling 2 Mini. Uses the colocate backend so loop-pass state stays with shared weights. Thinking on at high.",
+      "notes": "Use this for 128k text; DFlash2 does not fit at 128k on the 16 GB V100. For 32k or 64k, prefer inkling2-mini-q4-dflash3 or inkling2-mini-q4-dflash3-64k. 128k text-only Inkling 2 Mini. Uses the colocate backend so loop-pass state stays with shared weights. Thinking on at high.",
       "opencode": {
         "include_in_opencode": true,
         "provider_id": "llamacpp-inkling2-mini-q4-long",
@@ -1405,7 +1407,7 @@
     },
     {
       "id": "inkling2-mini-uncensored-long",
-      "name": "Inkling 2 Mini Uncensored Q4 (128k, interactive)",
+      "name": "Inkling 2 Mini Uncensored Q4 (128k, no drafter)",
       "category": "interactive",
       "default_backend": "inkling2-colocate",
       "compatible_backends": [
@@ -1444,7 +1446,7 @@
         "--chat-template-kwargs",
         "{\"reasoning_effort\":\"high\"}"
       ],
-      "notes": "128k uncensored Inkling 2 Mini on the colocate backend. Thinking on at high.",
+      "notes": "Uncensored 128k profile; DFlash2 was not fitted on this file. For official Mini at 32k or 64k, prefer the DFlash2 entries. 128k uncensored Inkling 2 Mini on the colocate backend. Thinking on at high.",
       "opencode": {
         "include_in_opencode": true,
         "provider_id": "llamacpp-inkling2-mini-uncensored-long",

@@ -534,8 +534,50 @@ class LauncherApp:
 
     def _visible_configs(self) -> list[dict[str, Any]]:
         if self._filter == "All":
-            return list(self.configs)
-        return [c for c in self.configs if c["category"] == self._filter.lower()]
+            items = list(self.configs)
+        else:
+            items = [c for c in self.configs if c["category"] == self._filter.lower()]
+        return self._sort_configs(items)
+
+    def _sort_configs(self, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Keep catalog order, but float recommended configs to the top of each family and superseded ones to the bottom."""
+        def family(config: dict[str, Any]) -> str:
+            cid = config["id"]
+            if cid.startswith("inkling"):
+                return "inkling"
+            return cid.split("-")[0]
+
+        groups: dict[str, list[dict[str, Any]]] = {}
+        order: list[str] = []
+        for config in items:
+            key = family(config)
+            if key not in groups:
+                groups[key] = []
+                order.append(key)
+            groups[key].append(config)
+        out: list[dict[str, Any]] = []
+        for key in order:
+            group = groups[key]
+            recommended = [c for c in group if c.get("recommended")]
+            superseded = [c for c in group if c.get("superseded_by") and not c.get("recommended")]
+            rest = [c for c in group if c not in recommended and c not in superseded]
+            out.extend(recommended + rest + superseded)
+        return out
+
+    def _config_list_label(self, item: dict[str, Any]) -> str:
+        mark = "I" if item["category"] == "interactive" else "B"
+        badges = []
+        if item.get("recommended"):
+            badges.append("recommended")
+        elif item.get("superseded_by"):
+            badges.append("superseded")
+        name = item["name"]
+        # Avoid a duplicate "recommended" if the catalog name already includes it.
+        if badges == ["recommended"] and "recommended" in name.lower():
+            return f"[{mark}] {name}"
+        if badges:
+            return f"[{mark}] {name}  ({', '.join(badges)})"
+        return f"[{mark}] {name}"
 
     def _apply_filter(self) -> None:
         previous = self._selected_config_id()
@@ -543,9 +585,8 @@ class LauncherApp:
             self.listbox.remove(child)
         self._id_by_index = []
         for item in self._visible_configs():
-            mark = "I" if item["category"] == "interactive" else "B"
             row = Gtk.ListBoxRow()
-            label = Gtk.Label(label=f"[{mark}] {item['name']}", xalign=0)
+            label = Gtk.Label(label=self._config_list_label(item), xalign=0)
             label.set_margin_start(6)
             label.set_margin_end(6)
             label.set_margin_top(6)
@@ -630,9 +671,15 @@ class LauncherApp:
         bin_ok = plan["binary_status"]["executable"]
         model_ok = plan["model_status"]["exists"]
         mm_ok = plan["mmproj_status"]["exists"] if plan["mmproj_status"] else True
+        status_bits = []
+        if config.get("recommended"):
+            status_bits.append("recommended")
+        if config.get("superseded_by"):
+            status_bits.append(f"superseded by {config['superseded_by']}")
+        status_line = f"    {'  '.join(status_bits)}" if status_bits else ""
         self.detail.set_text(
             f"{config['name']}\n"
-            f"id: {config['id']}    category: {config['category']}    thinking: {config.get('thinking', 'on')}\n"
+            f"id: {config['id']}    category: {config['category']}    thinking: {config.get('thinking', 'on')}{status_line}\n"
             f"port {plan['port']}    context {plan['ctx']}    slots {plan['np']}    {plan['url']}/v1\n"
             f"{config.get('notes') or ''}"
         )
