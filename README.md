@@ -1,6 +1,6 @@
 # Local AI stack for an RTX 3060 12GB + Tesla V100-SXM2-16GB
 
-Launchers, llama.cpp backend pins and patch sets, an OpenCode profile sync tool, and a graphical launcher for running local GGUF models on a mixed Volta + Ampere desktop.
+A catalog of local GGUF configs, pinned llama.cpp backends (small patches, not full forks), an OpenCode profile sync tool, and a native GTK 3 launcher that can also swap with ComfyUI. Tuned for a mixed Volta + Ampere desktop: an Intel Core i7-12700KF with 128 GB DDR5, an RTX 3060 12GB, and a Tesla V100 SXM2 16GB on a PCIe adapter.
 
 This repository does **not** vendor a full llama.cpp fork. Backends are pinned upstream (or third-party) commits plus, where needed, a small patch under `patches/`.
 
@@ -16,17 +16,19 @@ These configs were tuned on the following machine. Other hardware may need diffe
 | CPU | Intel Core i7-12700KF (8P+4E, 20 threads, no iGPU) |
 | System RAM | 128 GB DDR5 (about 125.6 GiB usable) |
 | CUDA0 | NVIDIA GeForce RTX 3060 12 GB |
-| CUDA1 | NVIDIA Tesla V100-SXM2-16GB |
+| CUDA1 | NVIDIA Tesla V100-SXM2-16GB on an SXM2-to-PCIe adapter (passively cooled; needs forced airflow) |
 | Device order | `CUDA_DEVICE_ORDER=PCI_BUS_ID` (required so `-ts` is not inverted). Leave `CUDA_VISIBLE_DEVICES` unset unless a config pins one card; a leftover `0`, `1`, or `1,0` remaps logical GPU ids. |
 | Driver | Proprietary NVIDIA driver for Volta, for example `nvidia-driver-580`. The open kernel module does not support the V100. |
 | OS / CUDA (tested) | Ubuntu 24.04 LTS, CUDA toolkit 12.0, driver 580.x |
 
-A V100 SXM2 module also needs an SXM2-to-PCIe adapter (or an SXM-capable chassis) and forced airflow. The card is passively cooled. `-sm row` fails on this mixed Volta + Ampere pair; configs use `-sm layer`.
+A V100 SXM2 module in a PC needs that adapter (or an SXM-capable chassis) and forced airflow because the card is passively cooled. `-sm row` fails on this mixed Volta + Ampere pair; configs use `-sm layer`.
 
 ## Quickstart
 
+Copy [`.local-paths.example.json`](.local-paths.example.json) to `.local-paths.json` and point every backend and model key at your local `llama-server` binaries and GGUF files. That file is gitignored and is the only place absolute paths should live.
+
 ```bash
-git clone <this-repo> local-ai-v100-3060-stack
+git clone https://github.com/calebtt/local-ai-v100-3060-stack.git
 cd local-ai-v100-3060-stack
 cp .local-paths.example.json .local-paths.json
 # Edit .local-paths.json so each backend and model key points at your files.
@@ -56,6 +58,8 @@ Interactive configs keep model thinking **on** and use a 65536 OpenCode output c
 | `qwen27b-q3` | 5004 | 256k | `llama-baseline` |
 | `qwen27b-q4-np4` | 5016 | 128k, 4 slots | `v100mmq` |
 | `qwen27b-q4-np4-fa256` | 5016 | 128k, 4 slots | `v100mmq-fa256` |
+| `inkling2-mini-q4-dflash3` | 5013 | 32k, DFlash2 n=3 | `inkling2-master` |
+| `inkling2-mini-q4-dflash3-64k` | 5023 | 64k, DFlash2 n=3 | `inkling2-master` |
 | `inkling2-mini-q4` | 5013 | 28k + mmproj | `inkling2-colocate` |
 | `inkling2-mini-q4-long` | 5014 | 128k | `inkling2-colocate` |
 | `inkling2-mini-uncensored-long` | 5015 | 128k | `inkling2-colocate` |
@@ -92,6 +96,7 @@ See [patches/README.md](patches/README.md) and the `backends` object in `catalog
 | `kolibri` | ggml-org/llama.cpp | `af5c58347` + `patches/kolibri-pr32891-af5c58347.patch` | Kolibri-1.1 / PR #32891, `GGML_OP_COUNT=102` |
 | `inkling2-colocate` | ggml-org/llama.cpp | `e6d624b` + colocate patch | loop-pass device placement |
 | `inkling-unsloth` | ggml-org/llama.cpp | `c66103334` + Unsloth loader patch | Unsloth inkling2_loop metadata |
+| `inkling2-master` | ggml-org/llama.cpp | `16f090f92` + `patches/inkling2-sm-tensor-16f090f92.patch` | Inkling DFlash / SM-tensor support |
 | `prismml` | PrismML-Eng/llama.cpp | tag `prism-b12178-03ec600` | none |
 | `sensenova` | OpenSenseNova/llama.cpp | `24ea7bb78` | none |
 | `llama-baseline` | ggml-org/llama.cpp | `7d7f028` (b12211) | none |
