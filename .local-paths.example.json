@@ -11,7 +11,8 @@
     "inkling-unsloth": "./builds/inkling-unsloth/build/bin/llama-server",
     "prismml": "./builds/prismml/build/bin/llama-server",
     "sensenova": "./builds/sensenova/build/bin/llama-server",
-    "llama-baseline": "./builds/llama-baseline/build/bin/llama-server"
+    "llama-baseline": "./builds/llama-baseline/build/bin/llama-server",
+    "inkling2-master": "./builds/inkling2-master/build/bin/llama-server"
   },
   "models": {
     "bolt-24gb": "./models/NVIDIA-Nemotron-3.5-Bolt-74B-A9B-24GB.gguf",
@@ -30,7 +31,8 @@
     "gemma4-q4": "./models/gemma-4-26B_q4_0-it.gguf",
     "kolibri-iq2": "./models/Kolibri-1.1-IQ2_XS-GSQ-RCO-2.25bpw.gguf",
     "bonsai-ptq1": "./models/Ternary-Bonsai-2.5-27B-PTQ1_0.gguf",
-    "arete-q3": "./models/NousResearch_Arete-27B-Q3_K_M.gguf"
+    "arete-q3": "./models/NousResearch_Arete-27B-Q3_K_M.gguf",
+    "inkling2-mini-dflash2": "./models/dflash2-Inkling-2-Mini-Q8_0.gguf"
   },
   "comfyui": {
     "start": "~/launch-comfyui-wan.sh",

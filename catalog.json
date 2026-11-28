@@ -183,6 +183,28 @@
       ],
       "default_bin": "build/bin/llama-server",
       "notes": "Older upstream pin still used by some everyday desktop launchers. Prefer v100mmq for new runs unless a config depends on --fit behavior from this tree."
+    },
+    "inkling2-master": {
+      "name": "llama.cpp Inkling 2 master (CUDA fusions + DFlash2)",
+      "repo": "https://github.com/ggml-org/llama.cpp",
+      "commit": "16f090f92c0e2ac6dfddcaf93589a9b158c598c7",
+      "tag": "b12831-7-g16f090f92",
+      "patches": [
+        "patches/inkling2-sm-tensor-16f090f92.patch"
+      ],
+      "generator": "Ninja",
+      "cmake_flags": [
+        "-DCMAKE_BUILD_TYPE=Release",
+        "-DGGML_CUDA=ON",
+        "-DCMAKE_CUDA_ARCHITECTURES=70-real;86-real",
+        "-DGGML_CUDA_NCCL=OFF",
+        "-DGGML_NATIVE=ON",
+        "-DGGML_CUDA_FA=ON",
+        "-DBUILD_SHARED_LIBS=ON",
+        "-DLLAMA_CURL=OFF"
+      ],
+      "default_bin": "build/bin/llama-server",
+      "notes": "Upstream llama.cpp at 16f090f92 (2026-11-28), built for sm70 and sm86. Includes the Inkling CUDA fusions (PR #33060), DFlash2 (PR #33073), and DSpark (PR #32218). Also carries an optional unmerged tensor-split enablement (PR #32748); layer split is still the faster mode on a 3060 + V100. Preferred backend for Inkling 2 Mini on this hardware. The older inkling2-colocate and inkling-unsloth trees are left unchanged."
     }
   },
   "configs": [
@@ -1115,6 +1137,184 @@
         "output": [
           "text"
         ]
+      }
+    },
+    {
+      "id": "inkling2-mini-q4-dflash3",
+      "name": "Inkling 2 Mini Q4 (32k, DFlash2 n=3, interactive)",
+      "category": "interactive",
+      "default_backend": "inkling2-master",
+      "compatible_backends": [
+        "inkling2-master"
+      ],
+      "model_key": "inkling2-mini-q4",
+      "port": 5013,
+      "ctx": 32768,
+      "np": 1,
+      "alias": "inkling2-mini-q4-dflash3",
+      "extra_args": [
+        "-ngl",
+        "999",
+        "-ts",
+        "6,43",
+        "-sm",
+        "layer",
+        "-mg",
+        "0",
+        "-lm",
+        "none",
+        "-fa",
+        "on",
+        "-ctk",
+        "q8_0",
+        "-ctv",
+        "q8_0",
+        "-t",
+        "8",
+        "--jinja",
+        "-b",
+        "2048",
+        "-ub",
+        "512",
+        "--chat-template-kwargs",
+        "{\"reasoning_effort\":\"high\"}",
+        "--spec-type",
+        "draft-dflash2",
+        "--spec-draft-model",
+        "{model:inkling2-mini-dflash2}",
+        "--spec-draft-ngl",
+        "99",
+        "--spec-draft-device",
+        "CUDA0",
+        "--spec-draft-n-ubatch",
+        "256",
+        "--spec-draft-n-max",
+        "3"
+      ],
+      "notes": "Recommended Inkling 2 Mini config on this 3060 + V100. Text-only (no mmproj). Uses the inkling2-master backend, a 6,43 layer split, q8_0 KV, and the Inkling DFlash2 Q8_0 drafter at n=3 on the 3060. Thinking on at high. Shares port 5013 with inkling2-mini-q4, so only one of those can be up at a time.",
+      "opencode": {
+        "include_in_opencode": true,
+        "provider_id": "llamacpp-inkling2-mini-q4-dflash3",
+        "model_id": "inkling2-mini-q4-dflash3",
+        "display_name": "Inkling 2 Mini Q4 DFlash2 n=3 (llama)",
+        "context": 32768,
+        "output": 65536,
+        "tool_call": true,
+        "provider_name": "llama.cpp Inkling 2 Mini Q4 DFlash2 n=3",
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        }
+      },
+      "output_limit": 65536,
+      "host": "127.0.0.1",
+      "env": {
+        "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
+      },
+      "thinking": "on",
+      "launch_notes": "Recommended everyday Inkling 2 Mini profile on this pair (UD-Q4_K_XL, remapped 16.41 GiB file). Text-only, 32k context, thinking on at high, DFlash2 draft length 3. The drafter must sit on the 3060 (--spec-draft-device CUDA0) with --spec-draft-n-ubatch 256; putting it on the V100 OOMs at load. n=4 and n=7 can also OOM mid-request or run slower than n=3.\n\nMeasured on inkling2-master (16f090f92, 2026-11-28, America/Chicago). llama-bench, no drafter, -ts 6/43, -ub 512, q8_0 KV: 1181 prompt / 45.4 gen tok/s at depth 0. The older e6d624b / -ts 5/44 / -ub 128 recommended config was 618 / 31.9 at depth 0 and 231 / 28.5 at 32k; the same new build at -ts 5/44 -ub 512 is 1186 / 45.4 at depth 0 and 802 / 41.7 at 32k. Live llama-server with thinking on and this exact DFlash2 n=3 command: about 56-62 gen tok/s on short prompts (accepting about 45-47% of draft tokens) at 6177-6285 MiB on the 3060 and 15424-15504 MiB on the V100, and 766 prompt / 52.3 gen tok/s after a 25,058-token prompt. Without the drafter, live short-prompt generation is about 43 tok/s. Use inkling2-mini-q4-dflash3-64k for a 64k window, or the older inkling2-mini-q4-long entry for 128k (DFlash2 does not currently fit at 128k on the 16 GB V100).",
+      "vram_estimate": {
+        "gpus": 2,
+        "vram_budget_gb": 28.0,
+        "vram_budget_single_gb": 16.0,
+        "weights_vram_gb": 16.41,
+        "kv_gb_per_1k_f16": 0.091553,
+        "kv_swa_gb_f16": 0,
+        "overhead_gb": 2.2,
+        "basis": "Inkling 2 Mini UD-Q4_K_XL 16.41 GiB plus DFlash2 Q8_0 drafter (~0.50 GiB) on the 3060, no mmproj. After a 25k-token chat on 2026-11-28: 6285 + 15504 MiB."
+      }
+    },
+    {
+      "id": "inkling2-mini-q4-dflash3-64k",
+      "name": "Inkling 2 Mini Q4 (64k, DFlash2 n=3, interactive)",
+      "category": "interactive",
+      "default_backend": "inkling2-master",
+      "compatible_backends": [
+        "inkling2-master"
+      ],
+      "model_key": "inkling2-mini-q4",
+      "port": 5023,
+      "ctx": 65536,
+      "np": 1,
+      "alias": "inkling2-mini-q4-dflash3-64k",
+      "extra_args": [
+        "-ngl",
+        "999",
+        "-ts",
+        "6,43",
+        "-sm",
+        "layer",
+        "-mg",
+        "0",
+        "-lm",
+        "none",
+        "-fa",
+        "on",
+        "-ctk",
+        "q8_0",
+        "-ctv",
+        "q8_0",
+        "-t",
+        "8",
+        "--jinja",
+        "-b",
+        "2048",
+        "-ub",
+        "256",
+        "--chat-template-kwargs",
+        "{\"reasoning_effort\":\"high\"}",
+        "--spec-type",
+        "draft-dflash2",
+        "--spec-draft-model",
+        "{model:inkling2-mini-dflash2}",
+        "--spec-draft-ngl",
+        "99",
+        "--spec-draft-device",
+        "CUDA0",
+        "--spec-draft-n-ubatch",
+        "256",
+        "--spec-draft-n-max",
+        "3"
+      ],
+      "notes": "Same recommended DFlash2 n=3 setup as inkling2-mini-q4-dflash3, with a 64k window and -ub 256 so the V100 still has headroom. Thinking on at high. Text-only.",
+      "opencode": {
+        "include_in_opencode": true,
+        "provider_id": "llamacpp-inkling2-mini-q4-dflash3-64k",
+        "model_id": "inkling2-mini-q4-dflash3-64k",
+        "display_name": "Inkling 2 Mini Q4 DFlash2 n=3 64k (llama)",
+        "context": 65536,
+        "output": 65536,
+        "tool_call": true,
+        "provider_name": "llama.cpp Inkling 2 Mini Q4 DFlash2 n=3 64k",
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        }
+      },
+      "output_limit": 65536,
+      "host": "127.0.0.1",
+      "env": {
+        "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
+      },
+      "thinking": "on",
+      "launch_notes": "64k text-only Inkling 2 Mini with the same inkling2-master backend, 6,43 split, and DFlash2 n=3 drafter as the 32k recommended profile, but -ub 256 so compute buffers still fit. Thinking on at high.\n\nMeasured on this pair (2026-11-28, America/Chicago): after load plus two short 1024-token chats, VRAM was 6145 / 15606 MiB and generation was about 62.1 and 55.7 tok/s. -ub 512 also loaded at 64k but left the V100 almost full (6533 / 16116 MiB) and was a little slower. DFlash2 still does not fit at 128k on the 16 GB V100; use a no-drafter long profile for that.",
+      "vram_estimate": {
+        "gpus": 2,
+        "vram_budget_gb": 28.0,
+        "vram_budget_single_gb": 16.0,
+        "weights_vram_gb": 16.41,
+        "kv_gb_per_1k_f16": 0.091553,
+        "kv_swa_gb_f16": 0,
+        "overhead_gb": 2.2,
+        "basis": "Same Q4 + DFlash2 n=3 setup as the 32k profile, 64k context, -ub 256. After-load plus short chats on 2026-11-28: 6145 + 15606 MiB."
       }
     },
     {

@@ -1,0 +1,33 @@
+diff --git a/src/llama-arch.cpp b/src/llama-arch.cpp
+--- a/src/llama-arch.cpp
++++ b/src/llama-arch.cpp
+@@ -1557,8 +1557,6 @@ bool llm_arch_supports_sm_tensor(const llm_arch & arch) {
+         case LLM_ARCH_MAMBA2:
+         case LLM_ARCH_JAMBA:
+         case LLM_ARCH_FALCON_H1:
+-        case LLM_ARCH_INKLING2:
+-        case LLM_ARCH_INKLING2_LOOP:
+         case LLM_ARCH_OLMO2:
+         case LLM_ARCH_OLMOE:
+         case LLM_ARCH_DEEPSEEK2:
+diff --git a/src/llama-model.cpp b/src/llama-model.cpp
+--- a/src/llama-model.cpp
++++ b/src/llama-model.cpp
+@@ -545,6 +545,17 @@ struct ggml_backend_meta_split_state llama_meta_device_get_split_state(const str
+             // aliased cache slots cannot satisfy the meta-split invariants, so replicate all tensors
+             return {GGML_BACKEND_SPLIT_AXIS_MIRRORED, tensor, 0, 0};
+         }
++        if (ud->model->arch == LLM_ARCH_INKLING2 || ud->model->arch == LLM_ARCH_INKLING2_LOOP) {
++            // the K/V/output convolutions share one state at fixed channel offsets and the relative-position bias
++            //     is computed across heads, so only the routed experts are split
++            if (std::regex_match(tensor_name, pattern_ffn_gate_up_weight)) {
++                return get_tensor_config_impl(GGML_BACKEND_SPLIT_AXIS_1, "ffn_down_exps.weight");
++            }
++            if (std::regex_match(tensor_name, pattern_ffn_down_weight)) {
++                return get_tensor_config_impl(GGML_BACKEND_SPLIT_AXIS_0, "ffn_down_exps.weight");
++            }
++            return get_tensor_config_impl(GGML_BACKEND_SPLIT_AXIS_MIRRORED);
++        }
+         if (is_dsv4) {
+             if (std::regex_match(tensor_name, pattern_kv_cache) ||
+                     std::regex_match(tensor_name, pattern_dsv4_state)) {
