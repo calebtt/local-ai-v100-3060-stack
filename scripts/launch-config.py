@@ -45,7 +45,14 @@ def main() -> int:
         list_configs(catalog)
         return 0
     if args.status:
+        catalog = stacklib.load_catalog()
+        try:
+            paths = stacklib.load_local_paths()
+        except FileNotFoundError:
+            paths = {}
+        comfy = stacklib.comfyui_status(catalog, paths)
         print(stacklib.format_gpu_status())
+        print(stacklib.format_occupancy(stacklib.running_servers(), comfy))
         print(stacklib.format_running_servers())
         return 0
 

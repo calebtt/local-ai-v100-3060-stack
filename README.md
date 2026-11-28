@@ -128,6 +128,8 @@ You can:
 - preview the exact command, port, and context
 - inspect common launch parameters (modalities, context, thinking, thinking budget, port, slots, GPU split, KV cache, MoE offload, and a read-only Est. VRAM figure in GB); unlock them to override `llama-server` flags for this launch only, then Reset to catalog defaults. Modalities, Output cap, MoE offload, and Est. VRAM stay read-only.
 - watch a live `nvidia-smi` readout and any running `llama-server` PID/port
+- see which occupant is active (a llama-server, ComfyUI, both, or none)
+- swap between llama-server and ComfyUI in one click: Launch Selected stops ComfyUI if it is running, waits for VRAM to free, then starts the model; Load ComfyUI unloads llama-server the same way. Confirmations are off unless you check Ask before swapping
 - launch or stop a server, optionally setting the OpenCode default (`model` / `small_model`) to the selected interactive config
 - dry-run OpenCode profile sync in a scrollable dialog and apply it after confirmation
 - build a missing backend into `builds/`

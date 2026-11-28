@@ -53,6 +53,11 @@ def load_local_paths(root: Path | None = None) -> dict[str, Any]:
     for key in ("opencode_config", "backups_dir", "state_dir"):
         if key in data and isinstance(data[key], str):
             data[key] = expand_user_path(data[key])
+    if isinstance(data.get("comfyui"), dict):
+        data["comfyui"] = {
+            key: expand_user_path(value) if isinstance(value, str) else value
+            for key, value in data["comfyui"].items()
+        }
     return data
 
 
@@ -857,14 +862,18 @@ def port_in_use(port: int, host: str = "127.0.0.1") -> bool:
         sock.close()
 
 
-def health_ok(url: str, timeout: float = 2.0) -> bool:
+def http_ok(url: str, path: str = "/health", timeout: float = 2.0) -> bool:
     try:
         import urllib.request
 
-        with urllib.request.urlopen(url.rstrip("/") + "/health", timeout=timeout) as resp:
+        with urllib.request.urlopen(url.rstrip("/") + path, timeout=timeout) as resp:
             return 200 <= resp.status < 300
     except Exception:
         return False
+
+
+def health_ok(url: str, timeout: float = 2.0) -> bool:
+    return http_ok(url, "/health", timeout)
 
 
 def find_server_on_port(port: int) -> dict[str, Any] | None:
@@ -904,6 +913,372 @@ def stop_port(port: int, timeout: float = 8.0, dry_run: bool = False) -> dict[st
     result["stopped"] = not Path(f"/proc/{pid}").exists()
     result["message"] = f"Sent SIGKILL to pid {pid} on port {port}." if result["stopped"] else f"pid {pid} is still running."
     return result
+
+
+
+VRAM_FREE_MIB = 2048.0  # per-GPU used memory at or below this counts as freed
+
+
+def comfyui_settings(
+    catalog: dict[str, Any] | None = None,
+    paths: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Merge catalog service metadata with resolved .local-paths.json entries."""
+    if catalog is None:
+        try:
+            catalog = load_catalog()
+        except Exception:
+            catalog = {}
+    if paths is None:
+        try:
+            paths = load_local_paths()
+        except FileNotFoundError:
+            paths = {}
+    meta = ((catalog or {}).get("services") or {}).get("comfyui") or {}
+    local = ((paths or {}).get("comfyui") or {})
+    port = int(local.get("port") or meta.get("port") or 8188)
+    host = str(local.get("host") or meta.get("host") or "127.0.0.1")
+    health_path = str(local.get("health_path") or meta.get("health_path") or "/system_stats")
+    settings = {
+        "name": str(meta.get("name") or local.get("name") or "ComfyUI"),
+        "port": port,
+        "host": host,
+        "health_path": health_path,
+        "url": f"http://{host}:{port}",
+        "vram_free_mib": float(local.get("vram_free_mib") or meta.get("vram_free_mib") or VRAM_FREE_MIB),
+        "start": local.get("start") or "",
+        "dir": local.get("dir") or "",
+        "venv": local.get("venv") or "",
+        "pidfile": local.get("pidfile") or "",
+        "notes": meta.get("notes") or "",
+    }
+    return settings
+
+
+def comfyui_configured(settings: dict[str, Any] | None = None) -> bool:
+    settings = settings or comfyui_settings()
+    start = settings.get("start") or ""
+    return bool(start) and Path(start).is_file() and os.access(start, os.X_OK)
+
+
+def _cmdline_text(cmd: list[str]) -> str:
+    return " ".join(cmd)
+
+
+def _looks_like_comfyui(
+    cmd: list[str],
+    cwd: str,
+    settings: dict[str, Any] | None = None,
+) -> bool:
+    if not cmd:
+        return False
+    joined = _cmdline_text(cmd)
+    has_main = "main.py" in joined or any(str(part).endswith("main.py") for part in cmd)
+    if not has_main:
+        return False
+    settings = settings or {}
+    venv = settings.get("venv") or ""
+    comfy_dir = settings.get("dir") or ""
+    if venv and any(venv in str(part) for part in cmd):
+        return True
+    if comfy_dir and (comfy_dir in (cwd or "") or any(comfy_dir in str(part) for part in cmd)):
+        return True
+    lowered = (joined + " " + (cwd or "")).lower()
+    return "comfyui" in lowered
+
+
+def _pidfile_pid(pidfile: str) -> int | None:
+    if not pidfile:
+        return None
+    path = Path(pidfile)
+    if not path.is_file():
+        return None
+    try:
+        raw = path.read_text(encoding="utf-8").strip()
+        return int(raw.split()[0]) if raw else None
+    except (OSError, ValueError):
+        return None
+
+
+def find_comfyui_processes(settings: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    settings = settings or comfyui_settings()
+    found: list[dict[str, Any]] = []
+    seen: set[int] = set()
+    proc = Path("/proc")
+    if proc.is_dir():
+        for entry in proc.iterdir():
+            if not entry.name.isdigit():
+                continue
+            pid = int(entry.name)
+            cmd, cwd = _read_cmd_and_cwd(pid)
+            if not _looks_like_comfyui(cmd, cwd, settings):
+                continue
+            listen = _listening_ports(pid)
+            port = settings["port"] if settings["port"] in listen else (sorted(listen)[0] if listen else settings["port"])
+            found.append({"pid": pid, "cmd": cmd, "cwd": cwd, "port": port, "listening_ports": sorted(listen)})
+            seen.add(pid)
+    pid = _pidfile_pid(str(settings.get("pidfile") or ""))
+    if pid and pid not in seen and Path(f"/proc/{pid}").exists():
+        cmd, cwd = _read_cmd_and_cwd(pid)
+        if _looks_like_comfyui(cmd, cwd, settings) or not cmd:
+            listen = _listening_ports(pid)
+            found.append({"pid": pid, "cmd": cmd, "cwd": cwd, "port": settings["port"], "listening_ports": sorted(listen)})
+    found.sort(key=lambda item: item["pid"])
+    return found
+
+
+def comfyui_status(
+    catalog: dict[str, Any] | None = None,
+    paths: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    settings = comfyui_settings(catalog, paths)
+    procs = find_comfyui_processes(settings)
+    healthy = http_ok(settings["url"], settings["health_path"], timeout=2.0)
+    running = bool(procs) or healthy or port_in_use(settings["port"], settings["host"])
+    return {
+        **settings,
+        "running": running,
+        "healthy": healthy,
+        "configured": comfyui_configured(settings),
+        "processes": procs,
+        "pid": procs[0]["pid"] if procs else _pidfile_pid(str(settings.get("pidfile") or "")),
+    }
+
+
+def format_occupancy(
+    servers: list[dict[str, Any]] | None = None,
+    comfy: dict[str, Any] | None = None,
+) -> str:
+    """One-line summary of which GPU occupant is active: llama, ComfyUI, both, or none."""
+    servers = running_servers() if servers is None else servers
+    comfy = comfyui_status() if comfy is None else comfy
+    parts: list[str] = []
+    if comfy and comfy.get("running"):
+        name = comfy.get("name") or "ComfyUI"
+        port = comfy.get("port") or "?"
+        pid = comfy.get("pid")
+        bit = f"{name} on port {port}"
+        if pid:
+            bit += f" pid {pid}"
+        if comfy.get("healthy"):
+            bit += f" ({comfy.get('url')})"
+        parts.append(bit)
+    for item in servers or []:
+        port = item.get("port") if item.get("port") is not None else "?"
+        parts.append(f"llama-server on port {port} pid {item['pid']}")
+    if not parts:
+        return "Active: none (GPUs are free)"
+    if len(parts) == 1:
+        return "Active: " + parts[0]
+    return "Active: " + " and ".join(parts) + " (both holding VRAM)"
+
+
+def vram_used_mib(rows: list[dict[str, str]] | None = None) -> list[float]:
+    rows = gpu_status() if rows is None else rows
+    used: list[float] = []
+    for row in rows or []:
+        try:
+            used.append(float(row["memory_used_mib"]))
+        except (TypeError, ValueError, KeyError):
+            continue
+    return used
+
+
+def vram_is_freed(rows: list[dict[str, str]] | None = None, threshold_mib: float = VRAM_FREE_MIB) -> bool:
+    used = vram_used_mib(rows)
+    return bool(used) and all(value <= float(threshold_mib) for value in used)
+
+
+def wait_for_vram_free(
+    timeout: float = 45.0,
+    interval: float = 0.4,
+    threshold_mib: float = VRAM_FREE_MIB,
+    pump: Any = None,
+) -> dict[str, Any]:
+    """Poll nvidia-smi until every GPU is at or under threshold_mib, or time out."""
+    start = time.time()
+    last = gpu_status()
+    while True:
+        last = gpu_status()
+        if vram_is_freed(last, threshold_mib=threshold_mib):
+            return {
+                "freed": True,
+                "elapsed": time.time() - start,
+                "rows": last,
+                "message": "VRAM is free.\n" + format_gpu_status(last),
+            }
+        if time.time() - start >= timeout:
+            return {
+                "freed": False,
+                "elapsed": time.time() - start,
+                "rows": last,
+                "message": "Timed out waiting for VRAM to free.\n" + format_gpu_status(last),
+            }
+        if pump:
+            pump(interval)
+        else:
+            time.sleep(interval)
+
+
+def _signal_pids(pids: list[int], timeout: float = 15.0) -> dict[str, Any]:
+    result = {"pids": list(pids), "stopped": False, "message": ""}
+    if not pids:
+        result["stopped"] = True
+        result["message"] = "No processes to stop."
+        return result
+    for pid in pids:
+        try:
+            os.kill(pid, 15)
+        except OSError:
+            pass
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if all(not Path(f"/proc/{pid}").exists() for pid in pids):
+            result["stopped"] = True
+            result["message"] = "Stopped pids " + ", ".join(str(p) for p in pids) + "."
+            return result
+        time.sleep(0.2)
+    for pid in pids:
+        if Path(f"/proc/{pid}").exists():
+            try:
+                os.kill(pid, 9)
+            except OSError:
+                pass
+    alive = [pid for pid in pids if Path(f"/proc/{pid}").exists()]
+    result["stopped"] = not alive
+    if result["stopped"]:
+        result["message"] = "Forced stop of pids " + ", ".join(str(p) for p in pids) + "."
+    else:
+        result["message"] = "Still running: " + ", ".join(str(p) for p in alive) + "."
+    return result
+
+
+def stop_all_llama_servers(timeout: float = 8.0, dry_run: bool = False) -> dict[str, Any]:
+    servers = running_servers()
+    if not servers:
+        return {"stopped": True, "servers": [], "message": "No llama-server is running.", "dry_run": dry_run}
+    if dry_run:
+        ports = [str(item.get("port") or item["pid"]) for item in servers]
+        return {
+            "stopped": False,
+            "servers": servers,
+            "message": "Would stop llama-server on " + ", ".join(ports) + ".",
+            "dry_run": True,
+        }
+    messages = []
+    for item in servers:
+        if item.get("port") is not None:
+            messages.append(stop_port(int(item["port"]), timeout=timeout, dry_run=False)["message"])
+        else:
+            messages.append(_signal_pids([int(item["pid"])], timeout=timeout)["message"])
+    leftover = running_servers()
+    return {
+        "stopped": not leftover,
+        "servers": servers,
+        "leftover": leftover,
+        "message": " ".join(messages),
+        "dry_run": False,
+    }
+
+
+def stop_comfyui(
+    catalog: dict[str, Any] | None = None,
+    paths: dict[str, Any] | None = None,
+    timeout: float = 15.0,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    settings = comfyui_settings(catalog, paths)
+    procs = find_comfyui_processes(settings)
+    pids = [int(item["pid"]) for item in procs]
+    result: dict[str, Any] = {
+        "stopped": False,
+        "pids": pids,
+        "dry_run": dry_run,
+        "message": "",
+        "settings": settings,
+    }
+    if not pids and not settings.get("pidfile"):
+        if not port_in_use(settings["port"], settings["host"]) and not http_ok(settings["url"], settings["health_path"]):
+            result["stopped"] = True
+            result["message"] = "ComfyUI is not running."
+            return result
+    if dry_run:
+        result["message"] = "Would stop ComfyUI pids " + (", ".join(str(p) for p in pids) or "(port " + str(settings["port"]) + ")") + "."
+        return result
+    start = settings.get("start") or ""
+    if start and Path(start).is_file() and os.access(start, os.X_OK):
+        try:
+            proc = subprocess.run(
+                [start, "--stop"],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                timeout=timeout + 5,
+                check=False,
+            )
+            result["script_output"] = (proc.stdout or "").strip()
+        except (subprocess.TimeoutExpired, OSError) as exc:
+            result["script_output"] = str(exc)
+    leftover = find_comfyui_processes(settings)
+    if leftover:
+        sweep = _signal_pids([int(item["pid"]) for item in leftover], timeout=timeout)
+        result["sweep"] = sweep["message"]
+    pidfile = settings.get("pidfile") or ""
+    if pidfile:
+        try:
+            Path(pidfile).unlink(missing_ok=True)
+        except OSError:
+            pass
+    still = find_comfyui_processes(settings)
+    still_up = bool(still) or http_ok(settings["url"], settings["health_path"], timeout=1.0)
+    result["stopped"] = not still_up
+    result["pids"] = [int(item["pid"]) for item in still] if still else pids
+    if result["stopped"]:
+        result["message"] = "Stopped ComfyUI."
+    else:
+        result["message"] = "ComfyUI did not stop completely."
+    extra = result.get("script_output") or ""
+    if extra:
+        result["message"] += "\n" + extra
+    return result
+
+
+def start_comfyui(
+    catalog: dict[str, Any] | None = None,
+    paths: dict[str, Any] | None = None,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    settings = comfyui_settings(catalog, paths)
+    start = settings.get("start") or ""
+    if not start:
+        return {"started": False, "message": "ComfyUI start command is not set in .local-paths.json.", "settings": settings}
+    if not Path(start).is_file() or not os.access(start, os.X_OK):
+        return {"started": False, "message": f"ComfyUI start script is missing or not executable: {start}", "settings": settings}
+    if dry_run:
+        return {"started": False, "dry_run": True, "message": f"Would run {start}", "settings": settings}
+    if http_ok(settings["url"], settings["health_path"], timeout=2.0):
+        return {"started": True, "already": True, "message": f"ComfyUI is already running at {settings['url']}", "settings": settings}
+    try:
+        proc = subprocess.run(
+            [start],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            timeout=180,
+            check=False,
+        )
+        output = (proc.stdout or "").strip()
+        ok = proc.returncode == 0 or http_ok(settings["url"], settings["health_path"], timeout=2.0)
+        message = output or (f"Started ComfyUI at {settings['url']}." if ok else "ComfyUI start script failed.")
+        return {"started": ok, "message": message, "returncode": proc.returncode, "settings": settings}
+    except subprocess.TimeoutExpired:
+        if http_ok(settings["url"], settings["health_path"], timeout=2.0):
+            return {"started": True, "message": f"ComfyUI is up at {settings['url']} (start script still running).", "settings": settings}
+        return {"started": False, "message": "Timed out starting ComfyUI.", "settings": settings}
+    except OSError as exc:
+        return {"started": False, "message": f"Could not start ComfyUI: {exc}", "settings": settings}
 
 
 def launch_server(plan: dict[str, Any], state_dir: str, log_name: str, dry_run: bool = False) -> dict[str, Any]:

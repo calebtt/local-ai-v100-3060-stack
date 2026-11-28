@@ -13,6 +13,7 @@ import re
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -364,8 +365,9 @@ class LauncherApp:
 
         subtitle = Gtk.Label(
             label=(
-                "Select a model configuration and a llama.cpp backend. "
-                "Interactive profiles keep thinking on."
+                "Select a model configuration and a llama.cpp backend, or load ComfyUI. "
+                "Interactive profiles keep thinking on. Launching either side stops the "
+                "other and waits for VRAM to free."
             ),
             xalign=0,
         )
@@ -482,9 +484,24 @@ class LauncherApp:
         self.set_default_btn.set_sensitive(False)
         outer.pack_start(self.set_default_btn, False, False, 0)
 
+        self.ask_swap_btn = Gtk.CheckButton(label="Ask before swapping")
+        self.ask_swap_btn.set_active(False)
+        self.ask_swap_btn.set_tooltip_text(
+            "When unchecked, Launch Selected and Load ComfyUI stop the other "
+            "occupant and wait for VRAM without a confirmation dialog."
+        )
+        outer.pack_start(self.ask_swap_btn, False, False, 0)
+
+        self.active_label = Gtk.Label(label="Active: none (GPUs are free)", xalign=0)
+        self.active_label.set_line_wrap(True)
+        self.active_label.set_selectable(True)
+        outer.pack_start(self.active_label, False, False, 0)
+
         buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self._action_buttons: list[Gtk.Button] = []
         for label, handler in (
             ("Launch Selected", self._launch),
+            ("Load ComfyUI", self._load_comfyui),
             ("Stop Active Server", self._stop),
             ("Sync OpenCode Profiles...", self._sync_opencode),
             ("Build Backend...", self._build_backend),
@@ -492,6 +509,7 @@ class LauncherApp:
             btn = Gtk.Button(label=label)
             btn.connect("clicked", lambda _b, h=handler: h())
             buttons.pack_start(btn, False, False, 0)
+            self._action_buttons.append(btn)
         refresh = Gtk.Button(label="Refresh Status")
         refresh.connect("clicked", lambda _b: self._update_status())
         buttons.pack_end(refresh, False, False, 0)
@@ -749,12 +767,34 @@ class LauncherApp:
         self._update_status()
         return True
 
+    def _comfy_status(self) -> dict:
+        return stacklib.comfyui_status(self.catalog, self.paths)
+
+    def _occupancy_text(self, servers=None, comfy=None) -> str:
+        if servers is None:
+            servers = stacklib.running_servers()
+        if comfy is None:
+            comfy = self._comfy_status()
+        return stacklib.format_occupancy(servers, comfy)
+
     def _update_status(self) -> None:
         gpu = stacklib.format_gpu_status()
-        servers = stacklib.format_running_servers()
-        self._set_text(self.status, f"{gpu}\n\n{servers}")
+        servers = stacklib.running_servers()
+        comfy = self._comfy_status()
+        occupancy = self._occupancy_text(servers, comfy)
+        servers_text = stacklib.format_running_servers(servers)
+        comfy_line = "ComfyUI is not running."
+        if comfy.get("running"):
+            comfy_line = f"{comfy.get('name') or 'ComfyUI'} port {comfy.get('port')}"
+            if comfy.get("pid"):
+                comfy_line += f" pid {comfy['pid']}"
+            if comfy.get("healthy"):
+                comfy_line += f" {comfy.get('url')}"
+        self._set_text(self.status, f"{gpu}\n\n{occupancy}\n{servers_text}\n{comfy_line}")
+        if getattr(self, "active_label", None) is not None:
+            self.active_label.set_text(occupancy)
         current = self._current_plan()
-        footer = "Ready."
+        footer = occupancy if occupancy != "Active: none (GPUs are free)" else "Ready."
         if self._override_error:
             footer = f"Override error: {self._override_error}"
         elif current:
@@ -763,6 +803,11 @@ class LauncherApp:
                 footer = f"Selected config's port {plan['port']} is already serving {plan['url']}/v1"
             elif stacklib.port_in_use(plan["port"], plan["host"]):
                 footer = f"Port {plan['port']} is in use."
+            elif comfy.get("running"):
+                footer = (
+                    f"{comfy.get('name') or 'ComfyUI'} is running on port {comfy.get('port')}. "
+                    "Launch Selected will stop it, wait for VRAM, then start this model."
+                )
         self.footer.set_text(footer)
 
     def _message(self, title: str, message: str, typ: Gtk.MessageType = Gtk.MessageType.INFO) -> None:
@@ -818,6 +863,76 @@ class LauncherApp:
         dialog.destroy()
         return response == Gtk.ResponseType.OK
 
+    def _ask_before_swap(self) -> bool:
+        return bool(getattr(self, "ask_swap_btn", None) and self.ask_swap_btn.get_active())
+
+    def _confirm_swap(self, title: str, message: str) -> bool:
+        if not self._ask_before_swap():
+            return True
+        return self._confirm(title, message)
+
+    def _set_actions_sensitive(self, sensitive: bool) -> None:
+        for btn in getattr(self, "_action_buttons", []):
+            btn.set_sensitive(sensitive)
+        while Gtk.events_pending():
+            Gtk.main_iteration_do(False)
+
+    def _pump(self, seconds: float) -> None:
+        deadline = time.time() + max(0.0, float(seconds))
+        while time.time() < deadline:
+            while Gtk.events_pending():
+                Gtk.main_iteration_do(False)
+            remaining = deadline - time.time()
+            if remaining <= 0:
+                break
+            time.sleep(min(0.05, remaining))
+
+    def _wait_for_vram(self, label: str) -> dict:
+        settings = stacklib.comfyui_settings(self.catalog, self.paths)
+        threshold = float(settings.get("vram_free_mib") or stacklib.VRAM_FREE_MIB)
+        self.footer.set_text(label)
+        while Gtk.events_pending():
+            Gtk.main_iteration_do(False)
+        return stacklib.wait_for_vram_free(
+            timeout=45.0,
+            interval=0.4,
+            threshold_mib=threshold,
+            pump=self._pump,
+        )
+
+    def _free_gpus_for(self, incoming: str, swap_title: str, swap_message: str) -> str | None:
+        """Stop the other occupant if needed and wait for VRAM. Return an error string or None."""
+        servers = stacklib.running_servers()
+        comfy = self._comfy_status()
+        need_comfy = bool(incoming == "llama" and comfy.get("running"))
+        need_llama = bool(incoming == "comfy" and servers) or bool(incoming == "llama" and servers)
+        if not need_comfy and not need_llama:
+            return None
+        if not self._confirm_swap(swap_title, swap_message):
+            return "cancelled"
+        notes: list[str] = []
+        if need_llama:
+            self.footer.set_text("Stopping llama-server...")
+            while Gtk.events_pending():
+                Gtk.main_iteration_do(False)
+            result = stacklib.stop_all_llama_servers(dry_run=False)
+            notes.append(result["message"])
+            if not result["stopped"]:
+                return "Could not stop llama-server.\n" + result["message"]
+        if need_comfy:
+            self.footer.set_text("Stopping ComfyUI...")
+            while Gtk.events_pending():
+                Gtk.main_iteration_do(False)
+            result = stacklib.stop_comfyui(self.catalog, self.paths, dry_run=False)
+            notes.append(result["message"])
+            if not result["stopped"]:
+                return "Could not stop ComfyUI.\n" + result["message"]
+        waited = self._wait_for_vram("Waiting for VRAM to free...")
+        self._update_status()
+        if not waited["freed"]:
+            return "Stopped the other occupant, but VRAM did not free in time.\n" + waited["message"]
+        return None
+
     def _launch(self) -> None:
         current = self._current_plan()
         if not current:
@@ -847,45 +962,109 @@ class LauncherApp:
                 msg += "\n\n" + extra
             self._message("Already running", msg)
             return
-        running = stacklib.running_servers()
-        if running:
-            if not self._confirm(
-                "Another server is running",
-                "Another llama-server is already running:\n"
-                + stacklib.format_running_servers(running)
-                + "\n\nStop it and launch the selected config?",
-            ):
-                return
-            for item in running:
-                if item.get("port"):
-                    stacklib.stop_port(item["port"], dry_run=False)
-        state_dir = self.paths.get("state_dir") or str(Path.home() / ".local/state/llamacpp")
-        result = stacklib.launch_server(plan, state_dir, f"{config['id']}.log", dry_run=False)
-        extra = self._maybe_set_opencode_default(config)
-        msg = result["message"]
-        if extra:
-            msg += "\n\n" + extra
-        self._message("Launch", msg)
-        self._update_status()
+        servers = stacklib.running_servers()
+        comfy = self._comfy_status()
+        reasons = []
+        if comfy.get("running"):
+            reasons.append(f"{comfy.get('name') or 'ComfyUI'} on port {comfy.get('port')}")
+        if servers:
+            reasons.append(stacklib.format_running_servers(servers).replace("\n", "; "))
+        swap_msg = ""
+        if reasons:
+            swap_msg = (
+                "Currently active:\n- "
+                + "\n- ".join(reasons)
+                + "\n\nStop it, wait for VRAM to free, then launch the selected config?"
+            )
+        self._set_actions_sensitive(False)
+        try:
+            if reasons:
+                err = self._free_gpus_for("llama", "Swap to llama-server", swap_msg)
+                if err == "cancelled":
+                    return
+                if err:
+                    self._message("Launch", err, typ=Gtk.MessageType.ERROR)
+                    return
+            state_dir = self.paths.get("state_dir") or str(Path.home() / ".local/state/llamacpp")
+            result = stacklib.launch_server(plan, state_dir, f"{config['id']}.log", dry_run=False)
+            extra = self._maybe_set_opencode_default(config)
+            msg = result["message"]
+            if extra:
+                msg += "\n\n" + extra
+            self._message("Launch", msg)
+        finally:
+            self._set_actions_sensitive(True)
+            self._update_status()
+
+    def _load_comfyui(self) -> None:
+        settings = stacklib.comfyui_settings(self.catalog, self.paths)
+        if not stacklib.comfyui_configured(settings):
+            self._message(
+                "ComfyUI",
+                "ComfyUI is not configured. Add a comfyui.start script path to .local-paths.json.",
+                typ=Gtk.MessageType.ERROR,
+            )
+            return
+        if settings.get("url") and stacklib.http_ok(settings["url"], settings["health_path"]):
+            self._message("ComfyUI", f"{settings['name']} is already running at {settings['url']}")
+            return
+        servers = stacklib.running_servers()
+        swap_msg = ""
+        if servers:
+            swap_msg = (
+                "A llama-server is running:\n"
+                + stacklib.format_running_servers(servers)
+                + "\n\nStop it, wait for VRAM to free, then start ComfyUI?"
+            )
+        self._set_actions_sensitive(False)
+        try:
+            if servers:
+                err = self._free_gpus_for("comfy", "Swap to ComfyUI", swap_msg)
+                if err == "cancelled":
+                    return
+                if err:
+                    self._message("ComfyUI", err, typ=Gtk.MessageType.ERROR)
+                    return
+            self.footer.set_text("Starting ComfyUI...")
+            while Gtk.events_pending():
+                Gtk.main_iteration_do(False)
+            result = stacklib.start_comfyui(self.catalog, self.paths, dry_run=False)
+            typ = Gtk.MessageType.INFO if result.get("started") else Gtk.MessageType.ERROR
+            self._message("ComfyUI", result["message"], typ=typ)
+        finally:
+            self._set_actions_sensitive(True)
+            self._update_status()
 
     def _stop(self) -> None:
         servers = stacklib.running_servers()
-        current = self._current_plan()
-        port = None
-        if current:
-            port = current[2]["port"]
-            if stacklib.find_server_on_port(port) is None and servers:
-                port = servers[0].get("port")
-        elif servers:
-            port = servers[0].get("port")
-        if port is None:
-            self._message("Stop", "No llama-server is running.")
+        comfy = self._comfy_status()
+        if not servers and not comfy.get("running"):
+            self._message("Stop", "No llama-server or ComfyUI is running.")
             return
-        if not self._confirm("Stop server", f"Stop the llama-server on port {port}?"):
+        bits = []
+        if comfy.get("running"):
+            bits.append(f"{comfy.get('name') or 'ComfyUI'} on port {comfy.get('port')}")
+        if servers:
+            bits.append(stacklib.format_running_servers(servers).replace("\n", "; "))
+        if not self._confirm("Stop server", "Stop " + " and ".join(bits) + "?"):
             return
-        result = stacklib.stop_port(port, dry_run=False)
-        self._message("Stop", result["message"])
-        self._update_status()
+        self._set_actions_sensitive(False)
+        try:
+            messages = []
+            if servers:
+                messages.append(stacklib.stop_all_llama_servers(dry_run=False)["message"])
+            if comfy.get("running"):
+                messages.append(stacklib.stop_comfyui(self.catalog, self.paths, dry_run=False)["message"])
+            waited = self._wait_for_vram("Waiting for VRAM to free...")
+            msg = "\n".join(messages)
+            if waited["freed"]:
+                msg += "\n" + "VRAM is free."
+            else:
+                msg += "\n" + waited["message"]
+            self._message("Stop", msg)
+        finally:
+            self._set_actions_sensitive(True)
+            self._update_status()
 
     def _sync_opencode(self) -> None:
         cmd = [sys.executable, str(ROOT / "scripts" / "sync-opencode.py"), "--dry-run", "--prune-stale"]

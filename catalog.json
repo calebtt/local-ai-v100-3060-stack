@@ -10,6 +10,16 @@
     "driver_note": "Volta (V100) needs the proprietary NVIDIA driver (for example nvidia-driver-580). The open kernel module does not support Volta.",
     "os_tested": "Ubuntu 24.04 LTS, CUDA toolkit 12.0, driver 580.x"
   },
+  "services": {
+    "comfyui": {
+      "name": "ComfyUI Wan",
+      "port": 8188,
+      "host": "127.0.0.1",
+      "health_path": "/system_stats",
+      "vram_free_mib": 2048,
+      "notes": "Image and video UI (Wan). The start command and install path live in .local-paths.json. Only one of ComfyUI or llama-server should hold the GPUs at a time; the graphical launcher swaps them automatically and waits for VRAM to free."
+    }
+  },
   "backends": {
     "v100mmq": {
       "name": "llama.cpp V100 MMQ (recommended general CUDA build)",

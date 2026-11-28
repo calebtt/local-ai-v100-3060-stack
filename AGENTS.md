@@ -19,7 +19,8 @@ This repository is a catalog plus tools, not a vendored llama.cpp tree.
 
 - Don't push to GitHub or create remotes unless the user explicitly asks, after reviewing the files.
 - Don't commit `.local-paths.json`, logs, GGUFs, or `builds/`.
-- Don't unload a running model, change GPU power limits, or start a long GPU job unless the user asked for that exact action.
+- Don't unload a running model, change GPU power limits, or start a long GPU job unless the user asked for that exact action. The graphical launcher may stop llama-server or ComfyUI when the user clicks Launch Selected or Load ComfyUI; that is intentional. Do not change the V100 power limit.
+- Keep ComfyUI install and start-script paths in the gitignored `.local-paths.json` only (`comfyui.start`, `comfyui.dir`, `comfyui.venv`, `comfyui.pidfile`).
 - Don't publish a live `~/.config/opencode/opencode.jsonc`. The example file uses `local-not-needed`.
 - Don't replace a small patch set with a full llama.cpp fork.
 

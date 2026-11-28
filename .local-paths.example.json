@@ -31,5 +31,12 @@
     "kolibri-iq2": "./models/Kolibri-1.1-IQ2_XS-GSQ-RCO-2.25bpw.gguf",
     "bonsai-ptq1": "./models/Ternary-Bonsai-2.5-27B-PTQ1_0.gguf",
     "arete-q3": "./models/NousResearch_Arete-27B-Q3_K_M.gguf"
+  },
+  "comfyui": {
+    "start": "~/launch-comfyui-wan.sh",
+    "dir": "~/ComfyUI",
+    "venv": "~/ComfyUI/venv",
+    "pidfile": "${XDG_STATE_HOME:-~/.local/state}/comfyui/comfyui-wan.pid",
+    "port": 8188
   }
 }
