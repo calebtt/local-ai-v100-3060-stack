@@ -99,11 +99,16 @@ def main() -> int:
     print(f"Model:    {plan['model']}  [{'ok' if plan['model_status']['exists'] else 'MISSING'}]")
     if plan["mmproj"]:
         print(f"mmproj:   {plan['mmproj']}  [{'ok' if plan['mmproj_status']['exists'] else 'MISSING'}]")
+    for extra_m in plan.get("extra_model_statuses") or []:
+        print(
+            f"Extra({extra_m['key']}): {extra_m['path']}  [{'ok' if extra_m['exists'] else 'MISSING'}]"
+        )
     print(f"Port:     {plan['port']}")
     print(f"Context:  {plan['ctx']}")
     print(f"Slots:    {plan['np']}")
     print(f"URL:      {plan['url']}/v1")
     print(f"Thinking: {config.get('thinking', 'on')}")
+    print(f"Bench:    {stacklib.format_benchmark_summary(config)}")
     print("Command:")
     print(f"  {stacklib.format_launch_env_prefix(plan['env'])} {plan['quoted']}")
 
@@ -120,7 +125,17 @@ def main() -> int:
         if not plan["model_status"]["exists"]:
             print("Cannot launch: model file is missing.", file=sys.stderr)
             return 1
-        if stacklib.health_ok(plan["url"]):
+        if plan["mmproj_status"] and not plan["mmproj_status"]["exists"]:
+            print("Cannot launch: mmproj file is missing.", file=sys.stderr)
+            return 1
+        missing_extra = [
+            item["key"] for item in (plan.get("extra_model_statuses") or []) if not item["exists"]
+        ]
+        if missing_extra:
+            print(f"Cannot launch: extra model file(s) missing: {', '.join(missing_extra)}", file=sys.stderr)
+            return 1
+        on_port = stacklib.find_server_on_port(plan["port"])
+        if stacklib.health_ok(plan["url"]) and stacklib.server_matches_plan(on_port, plan):
             print(f"Already running at {plan['url']}")
             return 0
         if stacklib.running_servers():
@@ -134,7 +149,7 @@ def main() -> int:
         state_dir = paths.get("state_dir") or str(Path.home() / ".local/state/llamacpp")
         result = stacklib.launch_server(plan, state_dir, f"{config['id']}.log", dry_run=False)
         print(result["message"])
-        return 0
+        return 0 if result.get("started", True) else 1
 
     if args.dry_run or not args.launch:
         print("Dry run; server not started.")

@@ -21,13 +21,12 @@ else
   maybe "nvidia-smi not on PATH"
 fi
 
-python3 - "$ROOT" << 'PY'
+PY_OUT="$(python3 - "$ROOT" << 'PY'
 import sys
 from pathlib import Path
 root = Path(sys.argv[1])
 sys.path.insert(0, str(root / "scripts"))
 import stacklib
-status = 0
 try:
     catalog = stacklib.load_catalog(root)
     print(f"OK:   catalog.json ({len(catalog['backends'])} backends, {len(catalog['configs'])} configs)")
@@ -72,13 +71,39 @@ for group in ("backends", "models"):
             missing += 1
         else:
             print(f"OK:   {group}.{key}")
+unmapped = 0
+local_backends = paths.get("backends") or {}
+local_models = paths.get("models") or {}
+for cfg in catalog.get("configs") or []:
+    cid = cfg["id"]
+    be = cfg.get("default_backend")
+    if be and be not in local_backends:
+        print(f"WARN: config {cid} default_backend '{be}' is not mapped in .local-paths.json")
+        unmapped += 1
+    mk = cfg.get("model_key")
+    if mk and mk not in local_models:
+        print(f"WARN: config {cid} model_key '{mk}' is not mapped in .local-paths.json")
+        unmapped += 1
+    mm = cfg.get("mmproj_key")
+    if mm and mm not in local_models:
+        print(f"WARN: config {cid} mmproj_key '{mm}' is not mapped in .local-paths.json")
+        unmapped += 1
+    for arg in cfg.get("extra_args") or []:
+        m = stacklib.MODEL_REF_RE.match(str(arg))
+        if m and m.group(1) not in local_models:
+            print(f"WARN: config {cid} extra_args ref '{m.group(1)}' is not mapped in .local-paths.json")
+            unmapped += 1
 if missing:
     print(f"WARN: {missing} local path(s) do not exist yet")
-    raise SystemExit(0)
-print("OK:   all backend binaries and model files in .local-paths.json exist")
+elif unmapped == 0:
+    print("OK:   all backend binaries and model files in .local-paths.json exist and cover catalog.json")
 raise SystemExit(0)
 PY
-PYSTATUS=$?
+)" || PYSTATUS=$?
+PYSTATUS="${PYSTATUS:-0}"
+printf '%s\n' "$PY_OUT"
+PY_WARNS="$(printf '%s\n' "$PY_OUT" | grep -c '^WARN:' || true)"
+WARN=$((WARN + PY_WARNS))
 if [[ "$PYSTATUS" -eq 1 ]]; then STATUS=1; fi
 echo
 if [[ "$STATUS" -ne 0 ]]; then

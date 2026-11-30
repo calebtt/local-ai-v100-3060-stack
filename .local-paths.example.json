@@ -32,7 +32,12 @@
     "kolibri-iq2": "./models/Kolibri-1.1-IQ2_XS-GSQ-RCO-2.25bpw.gguf",
     "bonsai-ptq1": "./models/Ternary-Bonsai-2.5-27B-PTQ1_0.gguf",
     "arete-q3": "./models/NousResearch_Arete-27B-Q3_K_M.gguf",
-    "inkling2-mini-dflash2": "./models/dflash2-Inkling-2-Mini-Q8_0.gguf"
+    "inkling2-mini-dflash2": "./models/dflash2-Inkling-2-Mini-Q8_0.gguf",
+    "qwen38-35b-q4": "./models/Qwen3.8-35B-A3B-Q4_K_M.gguf",
+    "bonsai-ptq1-mtp": "./models/Ternary-Bonsai-2.5-27B-PTQ1_0-mtp.gguf",
+    "bonsai-mmproj-q8": "./models/Ternary-Bonsai-2.5-27B-mmproj-Q8_0.gguf",
+    "sensenova-loop-9b": "./models/SenseNova-Loop-9B-Q8_0.gguf",
+    "sensenova-loop-9b-mmproj": "./models/mmproj-SenseNova-Loop-9B-F16.gguf"
   },
   "comfyui": {
     "start": "~/launch-comfyui-wan.sh",

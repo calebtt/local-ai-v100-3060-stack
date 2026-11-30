@@ -78,9 +78,15 @@ def get_backend(catalog: dict[str, Any], backend_id: str) -> dict[str, Any]:
 MODEL_REF_RE = re.compile(r"^\{model:([^}]+)\}$")
 
 
-def resolve_model_refs(args: list[str], models: dict[str, Any]) -> list[str]:
-    """Replace extra_args tokens of the form {model:<key>} with paths from .local-paths.json."""
+def resolve_model_refs(
+    args: list[str], models: dict[str, Any]
+) -> tuple[list[str], list[dict[str, Any]]]:
+    """Replace extra_args tokens of the form {model:<key>} with paths from .local-paths.json.
+
+    Returns (resolved_args, extra_model_statuses).
+    """
     out: list[str] = []
+    extra_statuses: list[dict[str, Any]] = []
     for item in args:
         match = MODEL_REF_RE.match(item)
         if not match:
@@ -91,7 +97,8 @@ def resolve_model_refs(args: list[str], models: dict[str, Any]) -> list[str]:
         if not path:
             raise KeyError(f"No local path for model '{key}' in .local-paths.json")
         out.append(path)
-    return out
+        extra_statuses.append({"key": key, **path_status(path)})
+    return out, extra_statuses
 
 
 def path_status(path: str | None) -> dict[str, Any]:
@@ -454,7 +461,10 @@ def build_command(
     ]
     if mmproj:
         cmd.extend(["--mmproj", mmproj])
-    cmd.extend(resolve_model_refs(list(config.get("extra_args") or []), models))
+    resolved_extra, extra_model_statuses = resolve_model_refs(
+        list(config.get("extra_args") or []), models
+    )
+    cmd.extend(resolved_extra)
     if overrides:
         cmd = apply_launch_overrides(cmd, overrides)
         port = int(get_flag_value(cmd, ["--port", "-p"], str(port)) or port)
@@ -481,6 +491,7 @@ def build_command(
         "binary_status": path_status(binary),
         "model_status": path_status(model),
         "mmproj_status": path_status(mmproj) if mmproj else None,
+        "extra_model_statuses": extra_model_statuses,
     }
 
 
@@ -542,6 +553,54 @@ def format_modalities(config: dict[str, Any] | None) -> str:
     if not config:
         return ""
     return ", ".join(modalities_block(config)["input"])
+
+
+def format_benchmark_summary(config: dict[str, Any] | None) -> str:
+    """Compact ASCII benchmark readout from structured config['benchmarks']."""
+    if not config:
+        return ""
+    bench = config.get("benchmarks")
+    if not isinstance(bench, dict) or not bench:
+        return "unmeasured"
+    status = str(bench.get("status") or "unmeasured").strip().lower()
+    if status == "unmeasured":
+        return "unmeasured on 3060+V100"
+    parts: list[str] = []
+    if bench.get("pp_d0_tps") is not None or bench.get("tg_d0_tps") is not None:
+        pp = f"{bench['pp_d0_tps']:.0f}" if bench.get("pp_d0_tps") is not None else "?"
+        tg = f"{bench['tg_d0_tps']:.1f}" if bench.get("tg_d0_tps") is not None else "?"
+        parts.append(f"d0 {pp}/{tg} t/s")
+    if bench.get("pp_d32k_tps") is not None and bench.get("tg_d32k_tps") is not None:
+        parts.append(f"32k {bench['pp_d32k_tps']:.0f}/{bench['tg_d32k_tps']:.1f} t/s")
+    elif bench.get("pp_d32k_tps") is not None:
+        parts.append(f"32k {bench['pp_d32k_tps']:.0f} pp")
+    elif bench.get("tg_d32k_tps") is not None:
+        parts.append(f"32k {bench['tg_d32k_tps']:.1f} tg")
+    if bench.get("tg_d16k_tps") is not None and bench.get("tg_d32k_tps") is None:
+        parts.append(f"16k {bench['tg_d16k_tps']:.1f} tg")
+    if bench.get("live_prompt_tps") is not None and bench.get("live_gen_tps") is not None:
+        lbl = f"live {bench['live_prompt_tps']:.0f}/{bench['live_gen_tps']:.1f} t/s"
+        if bench.get("draft_accept") is not None:
+            lbl += f" (acc {bench['draft_accept']:.2f})"
+        parts.append(lbl)
+    elif bench.get("live_gen_tps") is not None:
+        lbl = f"live {bench['live_gen_tps']:.1f} tg"
+        if bench.get("draft_accept") is not None:
+            lbl += f" (acc {bench['draft_accept']:.2f})"
+        parts.append(lbl)
+    if bench.get("labels_per_min") is not None:
+        parts.append(f"{bench['labels_per_min']:.1f} lbl/m")
+    if bench.get("vram_3060_mib") is not None and bench.get("vram_v100_mib") is not None:
+        g0 = mib_to_gb(bench["vram_3060_mib"])
+        g1 = mib_to_gb(bench["vram_v100_mib"])
+        parts.append(f"VRAM {g0:.1f}+{g1:.1f} GB")
+    elif bench.get("vram_v100_mib") is not None:
+        g1 = mib_to_gb(bench["vram_v100_mib"])
+        parts.append(f"V100 {g1:.1f} GB")
+    text = " | ".join(parts) if parts else status
+    if status == "reference":
+        text = "ref: " + text
+    return text
 
 
 def _runtime_from_config(config: dict[str, Any]) -> dict[str, Any]:
@@ -881,6 +940,19 @@ def find_server_on_port(port: int) -> dict[str, Any] | None:
         if item["port"] == port or port in (item.get("listening_ports") or []):
             return item
     return None
+
+
+def server_matches_plan(server: dict[str, Any] | None, plan: dict[str, Any]) -> bool:
+    """Return True if a running llama-server matches this exact launch plan."""
+    if not server:
+        return False
+    running_cmd = list(server.get("cmd") or [])
+    plan_cmd = list(plan.get("cmd") or [])
+    if not running_cmd or not plan_cmd or len(running_cmd) != len(plan_cmd):
+        return False
+    if os.path.realpath(running_cmd[0]) != os.path.realpath(plan_cmd[0]):
+        return False
+    return running_cmd[1:] == plan_cmd[1:]
 
 
 def stop_port(port: int, timeout: float = 8.0, dry_run: bool = False) -> dict[str, Any]:
@@ -1281,15 +1353,30 @@ def start_comfyui(
         return {"started": False, "message": f"Could not start ComfyUI: {exc}", "settings": settings}
 
 
-def launch_server(plan: dict[str, Any], state_dir: str, log_name: str, dry_run: bool = False) -> dict[str, Any]:
+def _tail_text(path: str, max_lines: int = 12) -> str:
+    try:
+        lines = Path(path).read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return ""
+    return "\n".join(lines[-max_lines:]).strip()
+
+
+def launch_server(
+    plan: dict[str, Any],
+    state_dir: str,
+    log_name: str,
+    dry_run: bool = False,
+    early_check_sec: float = 0.6,
+) -> dict[str, Any]:
     if dry_run:
-        return {"dry_run": True, "pid": None, "log": None, "message": "Dry run; server not started.", "cmd": plan["cmd"]}
+        return {"dry_run": True, "started": False, "pid": None, "log": None, "message": "Dry run; server not started.", "cmd": plan["cmd"]}
     os.makedirs(state_dir, exist_ok=True)
     log_path = os.path.join(state_dir, log_name)
     pid_path = os.path.join(state_dir, Path(log_name).with_suffix(".pid").name)
     env = compose_launch_env(plan.get("env"), inherited=os.environ)
     with open(log_path, "ab") as log_fh:
         log_fh.write(f"Command: {plan['quoted']}\n".encode())
+        log_fh.flush()
         proc = subprocess.Popen(
             plan["cmd"],
             stdout=log_fh,
@@ -1299,4 +1386,13 @@ def launch_server(plan: dict[str, Any], state_dir: str, log_name: str, dry_run: 
             start_new_session=True,
         )
     Path(pid_path).write_text(str(proc.pid) + "\n", encoding="utf-8")
-    return {"dry_run": False, "pid": proc.pid, "log": log_path, "pidfile": pid_path, "message": f"Started pid {proc.pid}. Log: {log_path}"}
+    if early_check_sec > 0:
+        time.sleep(early_check_sec)
+        rc = proc.poll()
+        if rc is not None:
+            tail = _tail_text(log_path, max_lines=12)
+            msg = f"llama-server (pid {proc.pid}) exited immediately with code {rc}. Log: {log_path}"
+            if tail:
+                msg += f"\n\nLast log lines:\n{tail}"
+            return {"dry_run": False, "started": False, "returncode": rc, "pid": proc.pid, "log": log_path, "pidfile": pid_path, "message": msg}
+    return {"dry_run": False, "started": True, "pid": proc.pid, "log": log_path, "pidfile": pid_path, "message": f"Started pid {proc.pid}. Log: {log_path}"}

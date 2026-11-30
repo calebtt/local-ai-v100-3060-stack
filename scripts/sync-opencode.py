@@ -351,7 +351,7 @@ def main() -> int:
 
     catalog = stacklib.load_catalog()
     example_path = ROOT / "opencode" / "opencode.jsonc.example"
-    if args.write_example or args.apply or args.dry_run:
+    if args.write_example or args.apply:
         write_example(catalog, example_path)
         print(f"Wrote scrubbed example: {example_path}")
 

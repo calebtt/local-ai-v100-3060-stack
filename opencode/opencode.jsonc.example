@@ -105,32 +105,6 @@
         }
       }
     },
-    "llamacpp-qwen27b-regular-fa256": {
-      "npm": "@ai-sdk/openai-compatible",
-      "name": "llama.cpp Qwen 27B Q4 fa256",
-      "options": {
-        "baseURL": "http://127.0.0.1:5006/v1",
-        "apiKey": "local-not-needed"
-      },
-      "models": {
-        "qwen27b-regular-q4-fa256": {
-          "name": "Qwen 27B Q4 fa256 (llama)",
-          "tool_call": true,
-          "limit": {
-            "context": 131072,
-            "output": 65536
-          },
-          "modalities": {
-            "input": [
-              "text"
-            ],
-            "output": [
-              "text"
-            ]
-          }
-        }
-      }
-    },
     "llamacpp-qwen27b-regular-mtp3": {
       "npm": "@ai-sdk/openai-compatible",
       "name": "llama.cpp Qwen 27B Q4 MTP n=3 fa256",
@@ -170,6 +144,32 @@
           "tool_call": true,
           "limit": {
             "context": 262144,
+            "output": 65536
+          },
+          "modalities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          }
+        }
+      }
+    },
+    "llamacpp-qwen27b-q3-mtp3": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "llama.cpp Qwen 27B Q3 MTP n=3",
+      "options": {
+        "baseURL": "http://127.0.0.1:5004/v1",
+        "apiKey": "local-not-needed"
+      },
+      "models": {
+        "qwen27b-q3-mtp3": {
+          "name": "Qwen 27B Q3 MTP n=3 (llama)",
+          "tool_call": true,
+          "limit": {
+            "context": 131072,
             "output": 65536
           },
           "modalities": {
@@ -341,33 +341,6 @@
         }
       }
     },
-    "llamacpp-flash-next-128k-fa256": {
-      "npm": "@ai-sdk/openai-compatible",
-      "name": "llama.cpp Flash-Next 128k fa256",
-      "options": {
-        "baseURL": "http://127.0.0.1:5012/v1",
-        "apiKey": "local-not-needed"
-      },
-      "models": {
-        "flash-next-q3-128k-fa256": {
-          "name": "Flash-Next Q3 128k fa256 (llama)",
-          "tool_call": true,
-          "limit": {
-            "context": 131072,
-            "output": 65536
-          },
-          "modalities": {
-            "input": [
-              "text",
-              "image"
-            ],
-            "output": [
-              "text"
-            ]
-          }
-        }
-      }
-    },
     "llamacpp-flash-next": {
       "npm": "@ai-sdk/openai-compatible",
       "name": "llama.cpp Flash-Next",
@@ -378,33 +351,6 @@
       "models": {
         "flash-next-q3": {
           "name": "Flash-Next Q3 (llama)",
-          "tool_call": true,
-          "limit": {
-            "context": 262144,
-            "output": 65536
-          },
-          "modalities": {
-            "input": [
-              "text",
-              "image"
-            ],
-            "output": [
-              "text"
-            ]
-          }
-        }
-      }
-    },
-    "llamacpp-flash-next-fa256": {
-      "npm": "@ai-sdk/openai-compatible",
-      "name": "llama.cpp Flash-Next 256k fa256",
-      "options": {
-        "baseURL": "http://127.0.0.1:5005/v1",
-        "apiKey": "local-not-needed"
-      },
-      "models": {
-        "flash-next-q3-fa256": {
-          "name": "Flash-Next Q3 256k fa256 (llama)",
           "tool_call": true,
           "limit": {
             "context": 262144,
@@ -465,16 +411,16 @@
         }
       }
     },
-    "llamacpp-qwen36": {
+    "llamacpp-qwen38-35b-mtp3": {
       "npm": "@ai-sdk/openai-compatible",
-      "name": "llama.cpp Qwen 3.6 35B-A3B",
+      "name": "llama.cpp Qwen 3.8 35B-A3B MTP n=3",
       "options": {
-        "baseURL": "http://127.0.0.1:5021/v1",
+        "baseURL": "http://127.0.0.1:5025/v1",
         "apiKey": "local-not-needed"
       },
       "models": {
-        "qwen36": {
-          "name": "Qwen 3.6 35B-A3B (llama)",
+        "qwen38-35b-mtp3": {
+          "name": "Qwen 3.8 35B-A3B MTP n=3 (llama)",
           "tool_call": true,
           "limit": {
             "context": 131072,
@@ -491,16 +437,16 @@
         }
       }
     },
-    "llamacpp-qwen36-fa256": {
+    "llamacpp-qwen36": {
       "npm": "@ai-sdk/openai-compatible",
-      "name": "llama.cpp Qwen 3.6 35B-A3B fa256",
+      "name": "llama.cpp Qwen 3.6 35B-A3B",
       "options": {
         "baseURL": "http://127.0.0.1:5021/v1",
         "apiKey": "local-not-needed"
       },
       "models": {
-        "qwen36-fa256": {
-          "name": "Qwen 3.6 35B-A3B fa256 (llama)",
+        "qwen36": {
+          "name": "Qwen 3.6 35B-A3B (llama)",
           "tool_call": true,
           "limit": {
             "context": 131072,
@@ -529,33 +475,7 @@
           "name": "Gemma 4 26B-A4B (llama)",
           "tool_call": true,
           "limit": {
-            "context": 32768,
-            "output": 65536
-          },
-          "modalities": {
-            "input": [
-              "text"
-            ],
-            "output": [
-              "text"
-            ]
-          }
-        }
-      }
-    },
-    "llamacpp-gemma4-fa256": {
-      "npm": "@ai-sdk/openai-compatible",
-      "name": "llama.cpp Gemma 4 26B-A4B fa256",
-      "options": {
-        "baseURL": "http://127.0.0.1:5020/v1",
-        "apiKey": "local-not-needed"
-      },
-      "models": {
-        "gemma4-fa256": {
-          "name": "Gemma 4 26B-A4B fa256 (llama)",
-          "tool_call": true,
-          "limit": {
-            "context": 32768,
+            "context": 131072,
             "output": 65536
           },
           "modalities": {
@@ -604,7 +524,7 @@
       },
       "models": {
         "bonsai": {
-          "name": "Ternary Bonsai 2.5 27B (llama)",
+          "name": "Ternary Bonsai 2.5 27B MTP (llama)",
           "tool_call": true,
           "limit": {
             "context": 131072,
@@ -612,7 +532,35 @@
           },
           "modalities": {
             "input": [
+              "text",
+              "image"
+            ],
+            "output": [
               "text"
+            ]
+          }
+        }
+      }
+    },
+    "llamacpp-sensenova": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "llama.cpp SenseNova Loop 9B",
+      "options": {
+        "baseURL": "http://127.0.0.1:5024/v1",
+        "apiKey": "local-not-needed"
+      },
+      "models": {
+        "sensenova-loop-9b": {
+          "name": "SenseNova Loop 9B MTP (llama)",
+          "tool_call": true,
+          "limit": {
+            "context": 65536,
+            "output": 65536
+          },
+          "modalities": {
+            "input": [
+              "text",
+              "image"
             ],
             "output": [
               "text"

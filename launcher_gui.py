@@ -63,9 +63,10 @@ PARAM_FIELDS = (
     ("output", "Output cap"),
     ("moe", "MoE CPU offload"),
     ("est_vram", "Est. VRAM"),
+    ("bench", "Benchmarks"),
 )
 UNLOCKABLE_PARAMS = {"ctx", "thinking", "budget", "port", "np", "split", "kv"}
-READONLY_PARAMS = {"modalities", "output", "moe", "est_vram"}
+READONLY_PARAMS = {"modalities", "output", "moe", "est_vram", "bench"}
 
 _VALUED_FLAGS = {
     "-ts",
@@ -260,6 +261,7 @@ def summarize_launch_params(config: dict[str, Any]) -> dict[str, str]:
         "output": output_text,
         "moe": _format_moe(values, overrides),
         "est_vram": stacklib.estimate_vram_gb(config)["text"],
+        "bench": stacklib.format_benchmark_summary(config),
     }
 
 
@@ -647,6 +649,22 @@ class LauncherApp:
         self._update_opencode_default_checkbox(config)
         self._refresh_preview()
 
+    def _changed_override_fields(self, config: dict[str, Any]) -> dict[str, str]:
+        """Return only unlockable fields whose text differs from catalog defaults."""
+        defaults = summarize_launch_params(config)
+        current = self._read_param_fields()
+        changed: dict[str, str] = {}
+        for key in UNLOCKABLE_PARAMS:
+            cur_val = current.get(key, "").strip()
+            def_val = defaults.get(key, "").strip()
+            if cur_val != def_val:
+                changed[key] = current.get(key, "")
+        # Keep thinking and budget paired when either is edited.
+        if "thinking" in changed or "budget" in changed:
+            changed["thinking"] = current.get("thinking", "")
+            changed["budget"] = current.get("budget", "")
+        return changed
+
     def _current_plan(self) -> tuple[dict[str, Any], str, dict[str, Any]] | None:
         config = self._selected_config()
         if not config:
@@ -655,11 +673,13 @@ class LauncherApp:
         overrides = None
         self._override_error = None
         if getattr(self, "unlock_btn", None) is not None and self.unlock_btn.get_active():
-            try:
-                overrides = stacklib.parse_param_overrides(self._read_param_fields())
-            except ValueError as exc:
-                self._override_error = str(exc)
-                overrides = None
+            changed = self._changed_override_fields(config)
+            if changed:
+                try:
+                    overrides = stacklib.parse_param_overrides(changed)
+                except ValueError as exc:
+                    self._override_error = str(exc)
+                    overrides = None
         plan = stacklib.build_command(config, backend_id, self.paths, overrides=overrides)
         return config, backend_id, plan
 
@@ -697,6 +717,10 @@ class LauncherApp:
         ]
         if plan["mmproj"]:
             lines.append(f"mmproj: {'OK' if mm_ok else 'MISSING'}")
+        for extra_m in plan.get("extra_model_statuses") or []:
+            lines.append(
+                f"extra ({extra_m['key']}): {'OK' if extra_m['exists'] else 'MISSING'}"
+            )
         self._set_text(self.preview, "\n".join(lines))
         self._update_est_vram(config)
 
@@ -709,10 +733,12 @@ class LauncherApp:
             return
         overrides = None
         if getattr(self, "unlock_btn", None) is not None and self.unlock_btn.get_active():
-            try:
-                overrides = stacklib.parse_param_overrides(self._read_param_fields())
-            except ValueError:
-                overrides = None
+            changed = self._changed_override_fields(config)
+            if changed:
+                try:
+                    overrides = stacklib.parse_param_overrides(changed)
+                except ValueError:
+                    overrides = None
         est = stacklib.estimate_vram_gb(config, overrides=overrides)
         self._filling_params = True
         try:
@@ -846,8 +872,15 @@ class LauncherApp:
             footer = f"Override error: {self._override_error}"
         elif current:
             _config, _backend, plan = current
+            on_port = stacklib.find_server_on_port(plan["port"])
             if stacklib.health_ok(plan["url"]):
-                footer = f"Selected config's port {plan['port']} is already serving {plan['url']}/v1"
+                if stacklib.server_matches_plan(on_port, plan):
+                    footer = f"Selected config is already serving {plan['url']}/v1"
+                else:
+                    footer = (
+                        f"A different server is serving port {plan['port']}. "
+                        "Launch Selected will stop it, wait for VRAM, then start this config."
+                    )
             elif stacklib.port_in_use(plan["port"], plan["host"]):
                 footer = f"Port {plan['port']} is in use."
             elif comfy.get("running"):
@@ -1002,9 +1035,27 @@ class LauncherApp:
                 typ=Gtk.MessageType.ERROR,
             )
             return
-        if stacklib.health_ok(plan["url"]):
+        if plan["mmproj_status"] and not plan["mmproj_status"]["exists"]:
+            self._message(
+                "Vision projector missing",
+                "The mmproj file for this configuration was not found. Check .local-paths.json.",
+                typ=Gtk.MessageType.ERROR,
+            )
+            return
+        missing_extra = [
+            item["key"] for item in (plan.get("extra_model_statuses") or []) if not item["exists"]
+        ]
+        if missing_extra:
+            self._message(
+                "Extra model missing",
+                f"Missing referenced model file(s): {', '.join(missing_extra)}. Check .local-paths.json.",
+                typ=Gtk.MessageType.ERROR,
+            )
+            return
+        on_port = stacklib.find_server_on_port(plan["port"])
+        if stacklib.health_ok(plan["url"]) and stacklib.server_matches_plan(on_port, plan):
             extra = self._maybe_set_opencode_default(config)
-            msg = f"A server is already healthy at {plan['url']}"
+            msg = f"This exact configuration is already healthy at {plan['url']}"
             if extra:
                 msg += "\n\n" + extra
             self._message("Already running", msg)
@@ -1034,6 +1085,9 @@ class LauncherApp:
                     return
             state_dir = self.paths.get("state_dir") or str(Path.home() / ".local/state/llamacpp")
             result = stacklib.launch_server(plan, state_dir, f"{config['id']}.log", dry_run=False)
+            if not result.get("started", True):
+                self._message("Launch failed", result["message"], typ=Gtk.MessageType.ERROR)
+                return
             extra = self._maybe_set_opencode_default(config)
             msg = result["message"]
             if extra:
