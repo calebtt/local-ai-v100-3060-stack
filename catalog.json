@@ -2144,6 +2144,107 @@
       }
     },
     {
+      "id": "qwen38-35b-np8",
+      "name": "Qwen 3.8 35B-A3B Q4_K_M (np8 batch)",
+      "category": "batch",
+      "default_backend": "v100mmq-fa256",
+      "compatible_backends": [
+        "v100mmq-fa256",
+        "v100mmq"
+      ],
+      "model_key": "qwen38-35b-q4",
+      "port": 5025,
+      "ctx": 65536,
+      "np": 8,
+      "alias": "qwen38-35b",
+      "extra_args": [
+        "-ngl",
+        "99",
+        "-ts",
+        "9,16",
+        "-sm",
+        "layer",
+        "-mg",
+        "0",
+        "-lm",
+        "none",
+        "-fa",
+        "on",
+        "-ctk",
+        "q8_0",
+        "-ctv",
+        "q8_0",
+        "-t",
+        "8",
+        "--jinja",
+        "-b",
+        "2048",
+        "-ub",
+        "1024",
+        "--reasoning",
+        "off",
+        "--chat-template-kwargs",
+        "{\"enable_thinking\":false}"
+      ],
+      "thinking": "off",
+      "notes": "8-slot batch labelling profile (thinking off, 64k, -ts 9,16 for 3060 desktop headroom). Shares port 5025 with qwen38-35b-mtp3; use qwen38-35b-mtp3 for chat.",
+      "opencode": {
+        "include_in_opencode": false,
+        "provider_id": "llamacpp-qwen38-35b-mtp3",
+        "model_id": "qwen38-35b",
+        "display_name": "Qwen 3.8 35B-A3B (llama)",
+        "context": 65536,
+        "output": 65536,
+        "tool_call": true,
+        "provider_name": "llama.cpp Qwen 3.8 35B-A3B",
+        "modalities": {
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ]
+        }
+      },
+      "output_limit": 65536,
+      "host": "127.0.0.1",
+      "env": {
+        "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
+      },
+      "launch_notes": "8-slot Qwen 3.8 35B-A3B Q4_K_M batch labelling profile: thinking off, 64k shared pool across 8 slots, v100mmq-fa256, -ts 9,16 (leaves ~1.6 GiB free on the 3060 and ~2.6 GiB free on the V100). Shares port 5025 with qwen38-35b-mtp3; use qwen38-35b-mtp3 for chat.\n\nMeasured on v100mmq-fa256 (2026-11-30, 121-chunk V4_boilerplate bake-off, temp 0, logprobs on): 104.5 req/min full (mean 48.8 comp tok, 0 fails) and 160.2 req/min without reason (mean 11.6 comp tok), at 10320 MiB (3060) / 13560 MiB (V100). Note: on V4_boilerplate, Qwen 3.6 np8 had stronger top/legal separation (6.79 vs 5.54 soft) and digit mass (99.7% vs 89.9%), so prefer qwen36-np8 for V4 labelling.",
+      "vram_estimate": {
+        "gpus": 2,
+        "vram_budget_gb": 28.0,
+        "vram_budget_single_gb": 16.0,
+        "weights_vram_gb": 20.21,
+        "kv_gb_per_1k_f16": 0.019073,
+        "kv_swa_gb_f16": 0,
+        "overhead_gb": 2.0,
+        "basis": "Qwen 3.8 35B-A3B Q4_K_M (20.21 GiB), 64k total KV pool across 8 slots, no MTP. Measured 10320 + 13560 MiB (~23.3 GiB) on 2026-11-30."
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "benchmarks": {
+        "status": "measured",
+        "date": "2026-11-30",
+        "backend": "v100mmq-fa256",
+        "pp_d0_tps": 2743.0,
+        "tg_d0_tps": 114.5,
+        "pp_d32k_tps": 1809.5,
+        "tg_d32k_tps": 83.9,
+        "labels_per_min": 104.5,
+        "vram_3060_mib": 10320,
+        "vram_v100_mib": 13560,
+        "note": "2026-11-30 v100mmq-fa256 121-chunk V4_boilerplate run: 104.5 req/min full (48.8 tok) and 160.2 req/min fast (11.6 tok), 10320/13560 MiB."
+      }
+    },
+    {
       "id": "qwen36-interactive",
       "name": "Qwen 3.6 35B-A3B (interactive, thinking on)",
       "category": "interactive",
@@ -2518,14 +2619,17 @@
         ]
       },
       "benchmarks": {
-        "status": "reference",
+        "status": "measured",
         "date": "2026-11-30",
         "backend": "v100mmq-fa256",
         "pp_d0_tps": 2827.8,
         "tg_d0_tps": 99.3,
         "pp_d32k_tps": 1855.9,
         "tg_d32k_tps": 75.6,
-        "note": "Model+split llama-bench on v100mmq-fa256 (2026-11-30); multi-slot batch rate not separately timed."
+        "note": "2026-11-30 v100mmq-fa256 121-chunk V4_boilerplate run: 99.8 req/min full (55.6 tok, 0 fails, 10664/14124 MiB) and 158.1 req/min fast (12.4 tok). Model+split bench: 2828/99.3 d0, 1856/75.6 d32k.",
+        "labels_per_min": 99.8,
+        "vram_3060_mib": 10664,
+        "vram_v100_mib": 14124
       }
     },
     {

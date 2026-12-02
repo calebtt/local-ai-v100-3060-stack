@@ -67,6 +67,7 @@ Interactive configs keep model thinking **on** and use a 65536 OpenCode output c
 | `nemotron-super-128k-vision` | 5003 | 128k + mmproj, 6 GPU MoE | `v100mmq` |
 | `nemotron-super-256k-text` | 5003 | 256k text, 7 GPU MoE | `v100mmq` |
 | `qwen38-35b-mtp3` | 5025 | 128k, MTP n=3 | `v100mmq-fa256` |
+| `qwen38-35b-np8` | 5025 | 64k, 8 slots batch | `v100mmq-fa256` |
 | `qwen36-interactive` | 5021 | 128k, 2 slots | `v100mmq-fa256` |
 | `qwen36-np4` / `np6` / `np8` | 5021 | batch | `v100mmq-fa256` |
 | `gemma4-interactive` | 5020 | 128k (`-ts 3,16`) | `v100mmq` |
